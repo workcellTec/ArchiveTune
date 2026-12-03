@@ -41,31 +41,65 @@ class RecapYouTubeProbe @Inject constructor(
         .readTimeout(40, TimeUnit.SECONDS)
         .build()
 
+    private class Variant(
+        val name: String,
+        val version: String,
+        val userAgent: String,
+        val number: String,
+        val web: Boolean,
+    )
+
     suspend fun run(): Uri = withContext(Dispatchers.IO) {
         val cookie = checkNotNull(YouTube.cookie?.takeIf { it.isNotBlank() }) { "No YouTube login" }
-        val home = browse(cookie, "FEmusic_home", null)
-        val candidates = findRecapEndpoints(home).filter { it.first != "FEmusic_home" }.take(MaxPages)
-        val pages = JSONArray()
-        candidates.forEach { (id, params) ->
-            val entry = JSONObject().put("browseId", id).put("params", params ?: JSONObject.NULL)
-            try {
-                entry.put("response", JSONObject(browse(cookie, id, params)))
-            } catch (failure: Exception) {
-                entry.put("error", failure.toString())
-            }
-            pages.put(entry)
-        }
+        val clients = JSONArray()
+        Variants.forEach { clients.put(probe(cookie, it)) }
         val result = JSONObject()
             .put("generatedAt", System.currentTimeMillis())
             .put("locale", Locale.getDefault().toLanguageTag())
-            .put("recapPages", pages)
-            .put("home", JSONObject(home))
+            .put("clients", clients)
         val directory = File(context.cacheDir, "recap")
         check(directory.isDirectory || directory.mkdirs())
         val file = File(directory, "ytm-recap-probe.json")
         file.writeText(result.toString())
         FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
     }
+
+    private fun probe(cookie: String, variant: Variant): JSONObject {
+        val report = JSONObject().put("client", variant.name)
+        val (homeStatus, home) = post(cookie, variant, "browse", JSONObject().put("browseId", "FEmusic_home"))
+        report.put("homeStatus", homeStatus).put("homeBytes", home.length).put("homeHasRecap", home.contains("recap", true))
+        // The web home was already inspected; keep the other clients' home so their layout can be read.
+        if (!variant.web) report.put("home", parse(home))
+
+        val pages = JSONArray()
+        findRecapEndpoints(home).filter { it.first != "FEmusic_home" }.take(MaxPages).forEach { (id, params) ->
+            val body = JSONObject().put("browseId", id)
+            if (params != null) body.put("params", params)
+            val (status, text) = post(cookie, variant, "browse", body)
+            pages.put(JSONObject().put("browseId", id).put("params", params ?: JSONObject.NULL).put("status", status).put("response", parse(text)))
+        }
+        report.put("recapPages", pages)
+
+        val resolved = JSONArray()
+        ResolveUrls.forEach { url ->
+            val (status, text) = post(cookie, variant, "navigation/resolve_url", JSONObject().put("url", url))
+            resolved.put(JSONObject().put("url", url).put("status", status).put("response", parse(text)))
+        }
+        report.put("resolveUrl", resolved)
+
+        val guesses = JSONArray()
+        GuessIds.forEach { id ->
+            val (status, text) = post(cookie, variant, "browse", JSONObject().put("browseId", id))
+            val entry = JSONObject().put("browseId", id).put("status", status).put("bytes", text.length)
+            if (status in 200..299 && text.length < MaxGuessBytes && text.contains("recap", true)) entry.put("response", parse(text))
+            else entry.put("snippet", text.take(160))
+            guesses.put(entry)
+        }
+        report.put("guesses", guesses)
+        return report
+    }
+
+    private fun parse(text: String): Any = try { JSONObject(text) } catch (_: Exception) { text.take(600) }
 
     private fun findRecapEndpoints(raw: String): List<Pair<String, String?>> {
         val found = linkedSetOf<Pair<String, String?>>()
@@ -82,30 +116,34 @@ class RecapYouTubeProbe @Inject constructor(
         return found.toList()
     }
 
-    private fun browse(cookie: String, browseId: String, params: String?): String {
-        val locale = Locale.getDefault()
-        val body = JSONObject()
-            .put("context", JSONObject().put("client", JSONObject()
-                .put("clientName", "WEB_REMIX").put("clientVersion", ClientVersion)
-                .put("hl", locale.toLanguageTag()).put("gl", locale.country.ifBlank { "US" })))
-            .put("browseId", browseId)
-        if (params != null) body.put("params", params)
-        val request = Request.Builder()
-            .url("https://music.youtube.com/youtubei/v1/browse?key=$ApiKey&prettyPrint=false")
-            .post(body.toString().toRequestBody("application/json".toMediaType()))
-            .header("Cookie", cookie)
-            .header("Origin", Origin)
-            .header("X-Origin", Origin)
-            .header("Referer", "$Origin/")
-            .header("X-Goog-AuthUser", "0")
-            .header("X-Youtube-Client-Name", "67")
-            .header("X-Youtube-Client-Version", ClientVersion)
-            .header("User-Agent", UserAgent)
-            .apply { authorization(cookie)?.let { header("Authorization", it) } }
-            .build()
-        client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "HTTP ${response.code}" }
-            return checkNotNull(response.body).string()
+    /** Never throws: network or HTTP failures are part of what the report must show. */
+    private fun post(cookie: String, variant: Variant, endpoint: String, payload: JSONObject): Pair<Int, String> {
+        return try {
+            val locale = Locale.getDefault()
+            val client = JSONObject().put("clientName", variant.name).put("clientVersion", variant.version)
+                .put("hl", locale.toLanguageTag()).put("gl", locale.country.ifBlank { "US" })
+            when (variant.name) {
+                "ANDROID_MUSIC" -> client.put("androidSdkVersion", 34).put("osName", "Android").put("osVersion", "14").put("platform", "MOBILE")
+                "IOS_MUSIC" -> client.put("deviceMake", "Apple").put("deviceModel", "iPhone16,2").put("osName", "iOS")
+                    .put("osVersion", "18.1.0.22B83").put("platform", "MOBILE")
+            }
+            payload.put("context", JSONObject().put("client", client))
+            val request = Request.Builder()
+                .url("https://music.youtube.com/youtubei/v1/$endpoint?key=$ApiKey&prettyPrint=false")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .header("Cookie", cookie)
+                .header("X-Goog-AuthUser", "0")
+                .header("X-Youtube-Client-Name", variant.number)
+                .header("X-Youtube-Client-Version", variant.version)
+                .header("User-Agent", variant.userAgent)
+                .apply {
+                    if (variant.web) header("Origin", Origin).header("X-Origin", Origin).header("Referer", "$Origin/")
+                    authorization(cookie)?.let { header("Authorization", it) }
+                }
+                .build()
+            this.client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+        } catch (failure: Exception) {
+            -1 to failure.toString()
         }
     }
 
@@ -120,8 +158,20 @@ class RecapYouTubeProbe @Inject constructor(
     private companion object {
         const val Origin = "https://music.youtube.com"
         const val ApiKey = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
-        const val ClientVersion = "1.20251201.01.00"
-        const val UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        const val MaxGuessBytes = 400_000
+        val Variants = listOf(
+            Variant("WEB_REMIX", "1.20251201.01.00",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "67", true),
+            Variant("ANDROID_MUSIC", "7.27.52",
+                "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14; pt_BR) gzip", "21", false),
+            Variant("IOS_MUSIC", "7.27.0",
+                "com.google.ios.youtubemusic/7.27.0 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X; pt_BR)", "26", false),
+        )
+        val ResolveUrls = listOf(
+            "https://music.youtube.com/recap", "https://music.youtube.com/recap/2026", "https://music.youtube.com/yt-recap",
+            "https://music.youtube.com/wrapped", "https://music.youtube.com/year-in-review",
+        )
+        val GuessIds = listOf("FEmusic_recap", "FEmusic_recaps", "FEmusic_year_in_review", "FEmusic_wrapped", "FEmusic_recap_2026", "FEmusic_yearly_recap")
         const val MaxPages = 8
         const val WindowSize = 1500
     }

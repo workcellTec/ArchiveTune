@@ -233,7 +233,7 @@ fun LibraryScreen(
                 tabListState.centerItem(pagerState.currentPage.coerceIn(0, libraryFilters.lastIndex))
             }
 
-            RecapLibraryTile(onOpen = { year -> navController.navigate("year_in_music?year=$year") })
+            RecapLibraryTile(onOpen = { year -> navController.navigate("year_in_music?year=$year&story=true") })
 
             Box(
                 modifier =

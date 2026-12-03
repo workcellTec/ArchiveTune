@@ -73,6 +73,7 @@ class RecapInsightsUseCase @Inject constructor(
         songs: List<RecapInsightSongRow>,
     ): RecapInsights.Ready {
         val language = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH).ifBlank { "English" }
+        val openers = if (Locale.getDefault().language == "pt") "\"Você é como …\"" else "\"You are like …\""
         val payload = JSONObject().put("year", year).put(
             "topSongs",
             JSONArray().apply {
@@ -88,7 +89,7 @@ class RecapInsightsUseCase @Inject constructor(
                 Write every text value in $language.
                 Return JSON only, with this shape:
                 {"profile":"...","analysis":"...","moods":[{"label":"...","percent":0}]}
-                - "profile": exactly three short sentences. Sentence 1 starts like "You are like <a vivid personality image>". Sentence 2 says what the listener likes, based on the songs. Sentence 3 starts like "but in the end you always <something the top songs reveal>".
+                - "profile": exactly three short sentences, entirely in $language. Sentence 1 compares the listener to a vivid personality image, opening with: $openers. Sentence 2 says what the listener likes, based on the songs. Sentence 3 starts with the $language equivalent of "but in the end you always" and reveals something the top songs share. Never leave English words in a non-English answer.
                 - "analysis": two or three sentences about the mood, era and style of the songs.
                 - "moods": exactly four entries, percent values between 0 and 100 describing how much each mood (for example energy, nostalgia, melancholy, joy) shows in the songs.
                 Do not invent facts about the person beyond what the songs suggest. No markdown, no text outside the JSON.

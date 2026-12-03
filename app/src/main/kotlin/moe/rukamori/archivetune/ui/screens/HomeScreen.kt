@@ -370,7 +370,7 @@ private fun HomeContent(
                 ) {
                     item(key = "home_recap_hero", contentType = "recap_hero") {
                         RecapHeroCard(
-                            onOpen = { year -> navController.navigate("year_in_music?year=$year") },
+                            onOpen = { year -> navController.navigate("year_in_music?year=$year&story=true") },
                             modifier = Modifier.animateItem(),
                         )
                     }

@@ -80,4 +80,6 @@
     <string name="recap_home_subtitle">Relive your year in music</string>
     <string name="recap_home_dismiss">Dismiss recap</string>
     <string name="recap_library_title">%1$d recap</string>
+    <string name="recap_home_tag">Year recap</string>
+    <string name="recap_home_cta">See my year</string>
 </resources>

@@ -82,4 +82,6 @@
     <string name="recap_home_subtitle">Reviva seu ano na música</string>
     <string name="recap_home_dismiss">Dispensar recap</string>
     <string name="recap_library_title">Recap %1$d</string>
+    <string name="recap_home_tag">Recap do ano</string>
+    <string name="recap_home_cta">Ver meu ano</string>
 </resources>

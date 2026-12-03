@@ -149,12 +149,16 @@ fun NavGraphBuilder.navigationBuilder(
         ViewNewsScreen(navController)
     }
     composable(
-        route = "year_in_music?year={year}",
+        route = "year_in_music?year={year}&story={story}",
         arguments =
             listOf(
                 navArgument("year") {
                     type = NavType.IntType
                     defaultValue = -1
+                },
+                navArgument("story") {
+                    type = NavType.BoolType
+                    defaultValue = false
                 },
             ),
     ) { backStackEntry ->
@@ -162,6 +166,7 @@ fun NavGraphBuilder.navigationBuilder(
         YearInMusicScreen(
             navController = navController,
             initialYear = selectedYear,
+            openStory = backStackEntry.arguments?.getBoolean("story") == true,
         )
     }
     composable(MusicRecognitionRoute) {

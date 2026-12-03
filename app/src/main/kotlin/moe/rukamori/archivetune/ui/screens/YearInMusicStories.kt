@@ -226,15 +226,14 @@ internal fun RecapStories(
         Box(Modifier.fillMaxSize().background(page)) {
             RecapAtmosphere(atmosphere, motionEnabled, Modifier.matchParentSize().graphicsLayer { alpha = if (pageDark) 0.5f else 0.85f })
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.12f)))
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(top = 6.dp).clip(RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))) {
+            Box(Modifier.fillMaxSize()) {
                 AnimatedContent(chapter, transitionSpec = {
                     fadeIn(tween(if (motionEnabled) 560 else 0)) togetherWith fadeOut(tween(if (motionEnabled) 560 else 0))
                 }, label = "recap_scene_background") { scene ->
                     RecapStoryBackground(scene, motionEnabled, Modifier.fillMaxSize())
                 }
                 Column(Modifier.align(Alignment.Center).widthIn(max = 1000.dp).fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical))) {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Spacer(Modifier.weight(1f))

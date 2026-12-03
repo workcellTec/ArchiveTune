@@ -199,6 +199,7 @@ private data class RecapReel(val data: RecapData, val selection: RecapSelection)
 fun YearInMusicScreen(
     navController: NavController,
     initialYear: Int? = null,
+    openStory: Boolean = false,
     viewModel: YearInMusicViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -215,11 +216,17 @@ fun YearInMusicScreen(
     val overview = key(state.selection.year) { rememberLazyListState() }
     val disableAnimations by rememberPreference(DisableAnimationsKey, false)
     var shareChooserOpen by rememberSaveable { mutableStateOf(false) }
-    val callbacks = remember(viewModel, navController, font) {
+    // Opened straight into the story (Home card / Library tile): leaving the story leaves the screen.
+    val direct = rememberSaveable { openStory }
+    var storyAutoStarted by rememberSaveable { mutableStateOf(false) }
+    val callbacks = remember(viewModel, navController, font, direct) {
         RecapCallbacks(
-            back = { if (!viewModel.back()) navController.navigateUp() },
+            back = { if ((direct && viewModel.uiState.value.selection.story) || !viewModel.back()) navController.navigateUp() },
             yearPicker = viewModel::showYearPicker, year = { shareChooserOpen = false; viewModel.selectYear(it) },
-            story = { shareChooserOpen = false; viewModel.showStory(it) },
+            story = { show ->
+                shareChooserOpen = false
+                if (!show && direct) navController.navigateUp() else viewModel.showStory(show)
+            },
             chapter = { shareChooserOpen = false; viewModel.selectChapter(it) },
             month = { shareChooserOpen = false; viewModel.selectMonth(it) },
             entry = viewModel::openEntry, menu = viewModel::showMenu, play = { viewModel.play() },
@@ -243,6 +250,15 @@ fun YearInMusicScreen(
         }
     }
     LaunchedEffect(viewModel, initialYear) { viewModel.initialize(initialYear) }
+    LaunchedEffect(state, openStory) {
+        val success = state as? YearInMusicUiState.Success
+        if (openStory && !storyAutoStarted && success != null && success.selection.month == null &&
+            (initialYear == null || success.selection.year == initialYear)
+        ) {
+            storyAutoStarted = true
+            viewModel.showStory(true)
+        }
+    }
     DisposableEffect(navController, state.selection.story) {
         val entry = navController.currentBackStackEntry
         entry?.savedStateHandle?.set("recap_immersive", state.selection.story)

@@ -8,12 +8,30 @@
 package moe.rukamori.archivetune.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +87,37 @@ internal fun rememberRecapAvailable(year: Int?): Boolean {
     return available
 }
 
+private val HeroBars = floatArrayOf(0.35f, 0.55f, 0.8f, 0.5f, 0.95f, 0.65f, 1f, 0.7f, 0.9f, 0.45f, 0.75f, 0.4f, 0.6f, 0.3f)
+
+/** Decorative equalizer bars that grow in and then breathe, echoing the app logo. */
+@Composable
+private fun RecapBars(color: Color, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "recap_bars")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "recap_bars_phase",
+    )
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
+    Canvas(modifier) {
+        val count = HeroBars.size
+        val slot = size.width / count
+        val barWidth = slot * 0.56f
+        HeroBars.forEachIndexed { index, base ->
+            val wave = 0.84f + 0.16f * kotlin.math.sin((phase * 2f * Math.PI + index * 0.55).toFloat())
+            val height = size.height * base * wave * grow.value
+            drawRoundRect(
+                color = color.copy(alpha = 0.35f + 0.5f * base),
+                topLeft = Offset(index * slot + (slot - barWidth) / 2f, size.height - height),
+                size = Size(barWidth, height),
+                cornerRadius = CornerRadius(barWidth / 2f),
+            )
+        }
+    }
+}
+
 /** Big dismissible card shown on Home in December. */
 @Composable
 fun RecapHeroCard(onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -79,37 +127,63 @@ fun RecapHeroCard(onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
     val available = rememberRecapAvailable(year)
     if (year == null || !available || dismissedYear == year) return
     val colors = MaterialTheme.colorScheme
+    val pop = remember { Animatable(0.9f) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 300f)) }
     Box(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(colors.primary, colors.tertiary)))
+            .graphicsLayer {
+                scaleX = pop.value
+                scaleY = pop.value
+                alpha = ((pop.value - 0.9f) * 10f).coerceIn(0f, 1f)
+            }.clip(RoundedCornerShape(32.dp))
+            .background(colors.primaryContainer)
             .clickable { onOpen(year) },
     ) {
-        Column(Modifier.padding(24.dp).heightIn(min = 140.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
-            Text(
-                stringResource(R.string.recap_home_title, year),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.onPrimary,
-                modifier = Modifier.padding(end = 40.dp),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 20.dp)) {
+        RecapBars(
+            color = colors.primary,
+            modifier = Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.62f).height(120.dp).padding(end = 12.dp, bottom = 0.dp),
+        )
+        Column(Modifier.padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.recap_home_subtitle),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onPrimary.copy(alpha = 0.85f),
-                    modifier = Modifier.weight(1f),
+                    stringResource(R.string.recap_home_tag),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onPrimary,
+                    modifier = Modifier.clip(CircleShape).background(colors.primary).padding(horizontal = 12.dp, vertical = 4.dp),
                 )
-                Icon(painterResource(R.drawable.arrow_forward), null, tint = colors.onPrimary)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { setDismissedYear(year) }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painterResource(R.drawable.close),
+                        stringResource(R.string.recap_home_dismiss),
+                        Modifier.size(18.dp),
+                        tint = colors.onPrimaryContainer,
+                    )
+                }
             }
-        }
-        IconButton(
-            onClick = { setDismissedYear(year) },
-            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-        ) {
-            Icon(painterResource(R.drawable.close), stringResource(R.string.recap_home_dismiss), Modifier.size(20.dp), tint = colors.onPrimary)
+            Text(
+                year.toString(),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp, letterSpacing = (-3).sp, lineHeight = 84.sp),
+                fontWeight = FontWeight.Medium,
+                color = colors.onPrimaryContainer,
+                modifier = Modifier.padding(top = 12.dp, bottom = 16.dp),
+            )
+            Row(
+                Modifier.clip(CircleShape).background(colors.primary).padding(horizontal = 22.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.play), null, Modifier.size(18.dp), tint = colors.onPrimary)
+                Text(
+                    stringResource(R.string.recap_home_cta),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onPrimary,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
         }
     }
 }
@@ -125,14 +199,15 @@ fun RecapLibraryTile(onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(colors.primaryContainer)
+            .border(1.5.dp, colors.primary, RoundedCornerShape(28.dp))
             .clickable { onOpen(year) }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.trending_up), null, tint = colors.onPrimaryContainer)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        RecapBars(color = colors.primary, modifier = Modifier.size(width = 44.dp, height = 32.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(
                 stringResource(R.string.recap_library_title, year),
                 style = MaterialTheme.typography.titleMedium,

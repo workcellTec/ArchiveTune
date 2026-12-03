@@ -72,6 +72,8 @@ internal class RecapText(private val context: Context) {
     fun month(month: Int, short: Boolean = false): String = Month.of(month).getDisplayName(
         if (short) TextStyle.SHORT else TextStyle.FULL, locale,
     )
+    fun weekday(day: Int): String = DayOfWeek.of(day).getDisplayName(TextStyle.FULL, locale)
+        .replaceFirstChar { it.titlecase(locale) }
     fun period(year: Int, month: Int?): String = month?.let {
         LocalDate.of(year, it, 1).format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "yMMMM"), locale))
     } ?: year.toString()

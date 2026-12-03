@@ -84,4 +84,18 @@
     <string name="recap_library_title">Recap %1$d</string>
     <string name="recap_home_tag">Recap do ano</string>
     <string name="recap_home_cta">Ver meu ano</string>
+    <string name="recap_s_listened">Você ouviu</string>
+    <string name="recap_s_minutes_in">minutos em %1$s</string>
+    <string name="recap_s_peak_month">%1$s foi o seu mês mais ouvido</string>
+    <string name="recap_s_fav_hour">horário favorito</string>
+    <string name="recap_s_fav_day">dia favorito</string>
+    <string name="recap_s_streak">de sequência</string>
+    <string name="recap_s_hour_value">%1$dh</string>
+    <string name="recap_s_your_artists">Seus artistas</string>
+    <string name="recap_s_profile_tag">Seu perfil</string>
+    <string name="recap_s_mood_title">O som do seu ano</string>
+    <string name="recap_s_artist_of_year">Artista do ano</string>
+    <string name="recap_s_start">Começar</string>
+    <string name="recap_s_rewatch">Rever</string>
+    <string name="recap_s_cover_subtitle">Seu ano em música</string>
 </resources>

@@ -11,7 +11,6 @@ import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +18,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,27 +38,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,63 +69,68 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.DisableAnimationsKey
-import moe.rukamori.archivetune.recap.RecapAppearance
 import moe.rukamori.archivetune.recap.RecapChapter
 import moe.rukamori.archivetune.recap.RecapData
 import moe.rukamori.archivetune.recap.RecapEntry
-import moe.rukamori.archivetune.recap.RecapEntryKind
 import moe.rukamori.archivetune.recap.RecapInsights
 import moe.rukamori.archivetune.recap.RecapSelection
 import moe.rukamori.archivetune.recap.RecapText
 import moe.rukamori.archivetune.utils.rememberPreference
 
-private class CircleSpot(val x: Float, val y: Float, val size: Float)
+private val Gold = Color(0xFFE9C84F)
+private val GoldLight = Color(0xFFF6E391)
+private val GoldSoft = Color(0xFFEADFB8)
+private val GoldInk = Color(0xFF2B2100)
+private val CreamInk = Color(0xFF2A2616)
+private val WarmBlack = Color(0xFF120E07)
 
-private val MonthCircles = listOf(
-    CircleSpot(0.22f, 0.14f, 0.54f), CircleSpot(0.9f, 0.2f, 0.5f), CircleSpot(0.04f, 0.52f, 0.42f),
-    CircleSpot(0.58f, 0.52f, 0.56f), CircleSpot(0.2f, 0.88f, 0.54f), CircleSpot(0.92f, 0.86f, 0.5f),
-)
+private val EqHeights = intArrayOf(6, 11, 16, 9, 14, 7, 12)
+private val CoverBars = intArrayOf(60, 110, 170, 90, 150, 70, 120, 190, 100, 140, 64, 96, 48)
+
+private const val MotionFullMs = 12_000L
 
 @Composable
 internal fun RecapStories(
@@ -145,7 +143,6 @@ internal fun RecapStories(
     val chapter = selection.chapter
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val index = data.chapters.indexOf(chapter).coerceAtLeast(0)
-    var paused by rememberSaveable(data.year) { mutableStateOf(false) }
     var elapsed by rememberSaveable(data.year, chapter) { mutableLongStateOf(0L) }
     var pressing by remember(chapter) { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -168,34 +165,32 @@ internal fun RecapStories(
         data.chapters.getOrNull(index + direction)?.let(callbacks.chapter)
     }
     val duration = when (chapter) {
-        RecapChapter.INTRO -> 2_000L
-        RecapChapter.SUMMARY -> 12_000L
-        RecapChapter.PROFILE, RecapChapter.ANALYSIS -> 12_000L
-        RecapChapter.END -> 0L
+        RecapChapter.INTRO -> 6_000L
+        RecapChapter.SUMMARY -> 0L
+        RecapChapter.PROFILE -> 12_000L
         else -> 8_000L
     }
-    val running = resumed && !paused && !pressing && !selection.sharing && !shareChooserOpen &&
+    val running = resumed && !pressing && !selection.sharing && !shareChooserOpen &&
         !touchExploration && !scroll.isScrollInProgress
     val disableAnimations by rememberPreference(DisableAnimationsKey, false)
     val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val motionEnabled = !disableAnimations && durationScale > 0f && !touchExploration
     var motionElapsed by rememberSaveable(data.year, chapter) {
-        mutableLongStateOf(if (running && motionEnabled) 0L else 12_000L)
+        mutableLongStateOf(if (running && motionEnabled) 0L else MotionFullMs)
     }
-    val motion = remember(chapter, motionEnabled) { { if (motionEnabled) motionElapsed else 12_000L } }
+    val motion = remember(chapter, motionEnabled) { { if (motionEnabled) motionElapsed else MotionFullMs } }
     LaunchedEffect(chapter, running, motionEnabled, durationScale) {
         if (!motionEnabled) {
-            motionElapsed = 12_000L
+            motionElapsed = MotionFullMs
             return@LaunchedEffect
         }
         if (!running) return@LaunchedEffect
         val startedAt = withFrameNanos { it }
         val beforeResume = motionElapsed
-        val motionDuration = if (chapter == RecapChapter.END) 1_600L else 12_000L
-        while (motionElapsed < motionDuration) {
+        while (motionElapsed < MotionFullMs) {
             val now = withFrameNanos { it }
             motionElapsed = (beforeResume + ((now - startedAt) / 1_000_000.0 / durationScale).toLong())
-                .coerceAtMost(motionDuration)
+                .coerceAtMost(MotionFullMs)
         }
     }
     LaunchedEffect(chapter, running) {
@@ -208,173 +203,193 @@ internal fun RecapStories(
         }
         move.value(1)
     }
-    val light = RecapAppearance.scene(chapter).light
-    val foreground by animateColorAsState(Color(if (light) RecapAppearance.Ink else RecapAppearance.Foreground),
-        tween(if (motionEnabled) 480 else 0), label = "recap_foreground")
-    val page = MaterialTheme.colorScheme.surface
-    val pageDark = page.luminance() < 0.5f
-    val atmosphere = remember(data.year) { RecapAppearance.atmosphere(data.year).map(::Color) }
-    val colors = remember(light) {
-        if (light) lightColorScheme(primary = Color(RecapAppearance.Ink), onPrimary = Color.White,
-            onSurface = Color(RecapAppearance.Ink), onSurfaceVariant = Color(RecapAppearance.Ink).copy(alpha = 0.7f),
-            surface = Color.Transparent, surfaceContainerHigh = Color(RecapAppearance.Ink).copy(alpha = 0.08f))
-        else darkColorScheme(primary = Color.White, onPrimary = Color(RecapAppearance.Ink),
-            surface = Color.Transparent, onSurface = Color(RecapAppearance.Foreground),
-            onSurfaceVariant = Color(RecapAppearance.Secondary), surfaceContainerHigh = Color(RecapAppearance.Surface))
-    }
-    MaterialTheme(colorScheme = colors) {
-        Box(Modifier.fillMaxSize().background(page)) {
-            RecapAtmosphere(atmosphere, motionEnabled, Modifier.matchParentSize().graphicsLayer { alpha = if (pageDark) 0.5f else 0.85f })
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.12f)))
-            Box(Modifier.fillMaxSize()) {
-                AnimatedContent(chapter, transitionSpec = {
-                    fadeIn(tween(if (motionEnabled) 560 else 0)) togetherWith fadeOut(tween(if (motionEnabled) 560 else 0))
-                }, label = "recap_scene_background") { scene ->
-                    RecapStoryBackground(scene, motionEnabled, Modifier.fillMaxSize())
+    val foreground = if (chapter == RecapChapter.TRACK) CreamInk else Color.White
+    Box(Modifier.fillMaxSize().background(WarmBlack)) {
+        AnimatedContent(chapter, transitionSpec = {
+            fadeIn(tween(if (motionEnabled) 560 else 0)) togetherWith fadeOut(tween(if (motionEnabled) 560 else 0))
+        }, label = "recap_scene_background") { scene ->
+            Box(Modifier.fillMaxSize().sceneBackground(scene))
+        }
+        Column(Modifier.align(Alignment.Center).widthIn(max = 1000.dp).fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical))) {
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    EqMark(foreground)
+                    Text(stringResource(R.string.recap_reel_label, (data.year % 100).toString().padStart(2, '0')),
+                        Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium, color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    GlassButton(R.drawable.close, stringResource(R.string.close), { callbacks.story(false) }, 44.dp, foreground)
                 }
-                Column(Modifier.align(Alignment.Center).widthIn(max = 1000.dp).fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical))) {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Spacer(Modifier.weight(1f))
-                        if (!touchExploration && chapter != RecapChapter.END) {
-                            StoryButton(if (paused) R.drawable.play else R.drawable.pause,
-                                if (paused) R.string.recap_resume_highlights else R.string.recap_pause_highlights, { paused = !paused },
-                                container = foreground.copy(alpha = 0.16f), content = foreground)
-                        }
-                        StoryButton(R.drawable.close, R.string.close, { callbacks.story(false) },
-                            container = foreground.copy(alpha = 0.16f), content = foreground)
-                    }
-                    val progressDescription = stringResource(R.string.recap_progress, index + 1, data.chapters.size)
-                    if (chapter != RecapChapter.END) {
-                        Canvas(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(3.dp).semantics { contentDescription = progressDescription }) {
-                            val gap = 5.dp.toPx()
-                            val corner = CornerRadius(size.height / 2f)
-                            val segmentWidth = ((size.width - gap * (data.chapters.size - 1)) / data.chapters.size).coerceAtLeast(0f)
-                            data.chapters.indices.forEach { segment ->
-                                val left = (if (rtl) data.chapters.lastIndex - segment else segment) * (segmentWidth + gap)
-                                drawRoundRect(foreground.copy(alpha = 0.3f), Offset(left, 0f), Size(segmentWidth, size.height), corner)
-                                val fill = when {
-                                    segment < index -> 1f
-                                    segment == index && duration > 0 -> elapsed.toFloat() / duration
-                                    segment == index -> 1f
-                                    else -> 0f
-                                }
-                                if (fill > 0f) drawRoundRect(foreground, Offset(left + if (rtl) segmentWidth * (1 - fill) else 0f, 0f),
-                                    Size(segmentWidth * fill, size.height), corner)
+                val progressDescription = stringResource(R.string.recap_progress, index + 1, data.chapters.size)
+                WaveProgress(
+                    progress = {
+                        (index + if (duration > 0L) elapsed.toFloat() / duration else 1f) / data.chapters.size
+                    },
+                    color = foreground, rtl = rtl, description = progressDescription,
+                )
+            }
+            val previousLabel = stringResource(R.string.recap_previous)
+            val nextLabel = stringResource(R.string.recap_next)
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics {
+                customActions = buildList {
+                    if (index > 0) add(CustomAccessibilityAction(previousLabel) { move.value(-1); true })
+                    if (index < data.chapters.lastIndex) add(CustomAccessibilityAction(nextLabel) { move.value(1); true })
+                }
+            }.pointerInput(chapter, rtl, touchExploration) {
+                if (touchExploration) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    pressing = true
+                    var position = down.position
+                    var cancelled = false
+                    var dragging = false
+                    var releasedAt = down.uptimeMillis
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null) { cancelled = true; break }
+                            position = change.position
+                            releasedAt = change.uptimeMillis
+                            val distance = position - down.position
+                            if (change.isConsumed) { cancelled = true; break }
+                            if (abs(distance.x) > viewConfiguration.touchSlop && abs(distance.x) > abs(distance.y)) {
+                                dragging = true
+                                change.consume()
+                            } else if (abs(distance.y) > viewConfiguration.touchSlop && !dragging) {
+                                cancelled = true
+                                break
+                            }
+                        } while (event.changes.any { it.id == down.id && it.pressed })
+                        if (!cancelled) {
+                            val distance = position.x - down.position.x
+                            if (dragging && abs(distance) > viewConfiguration.touchSlop * 3) {
+                                move.value(if ((distance < 0) != rtl) 1 else -1)
+                            } else if (!dragging && releasedAt - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                                val previousSide = if (rtl) down.position.x > size.width * 0.65f else down.position.x < size.width * 0.35f
+                                move.value(if (previousSide) -1 else 1)
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.recap_reel_label, (data.year % 100).toString().padStart(2, '0')),
-                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = foreground)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(painterResource(R.drawable.small_icon), null, Modifier.size(18.dp), tint = foreground)
-                                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold, color = foreground)
-                            }
-                        }
-                    }
-                    val previousLabel = stringResource(R.string.recap_previous)
-                    val nextLabel = stringResource(R.string.recap_next)
-                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics {
-                        customActions = buildList {
-                            if (index > 0) add(CustomAccessibilityAction(previousLabel) { move.value(-1); true })
-                            if (index < data.chapters.lastIndex) add(CustomAccessibilityAction(nextLabel) { move.value(1); true })
-                        }
-                    }.pointerInput(chapter, rtl, touchExploration) {
-                        if (touchExploration) return@pointerInput
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            pressing = true
-                            var position = down.position
-                            var cancelled = false
-                            var dragging = false
-                            var releasedAt = down.uptimeMillis
-                            try {
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                    if (change == null) { cancelled = true; break }
-                                    position = change.position
-                                    releasedAt = change.uptimeMillis
-                                    val distance = position - down.position
-                                    if (change.isConsumed) { cancelled = true; break }
-                                    if (abs(distance.x) > viewConfiguration.touchSlop && abs(distance.x) > abs(distance.y)) {
-                                        dragging = true
-                                        change.consume()
-                                    } else if (abs(distance.y) > viewConfiguration.touchSlop && !dragging) {
-                                        cancelled = true
-                                        break
-                                    }
-                                } while (event.changes.any { it.id == down.id && it.pressed })
-                                if (!cancelled) {
-                                    val distance = position.x - down.position.x
-                                    if (dragging && abs(distance) > viewConfiguration.touchSlop * 3) {
-                                        move.value(if ((distance < 0) != rtl) 1 else -1)
-                                    } else if (!dragging && releasedAt - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
-                                        val previousSide = if (rtl) down.position.x > size.width * 0.65f else down.position.x < size.width * 0.35f
-                                        move.value(if (previousSide) -1 else 1)
-                                    }
-                                }
-                            } finally {
-                                pressing = false
-                            }
-                        }
-                    }) {
-                        key(chapter) {
-                            RecapScene(data, chapter, text, scroll, motion, selection.insights,
-                                onReplay = { paused = false; callbacks.replay() }, onClose = { callbacks.story(false) })
-                        }
-                    }
-                    val soundtrackError = selection.soundtrackFailed || selection.playback.failed ||
-                        (!selection.soundtrackStarting && !selection.playback.recapQueue)
-                    if (soundtrackError) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.recap_soundtrack_error), Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = 0.8f))
-                            TextButton(callbacks.retrySoundtrack) {
-                                Text(stringResource(R.string.recap_retry_soundtrack), color = foreground, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    } else if (selection.soundtrackStarting || selection.playback.buffering) {
-                        Text(stringResource(R.string.recap_soundtrack_loading), Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = 0.8f))
-                    }
-                    CompositionLocalProvider(LocalContentColor provides foreground) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            StoryButton(if (selection.playback.muted) R.drawable.volume_off else R.drawable.volume_up,
-                                if (selection.playback.muted) R.string.recap_unmute else R.string.recap_mute, callbacks.mute,
-                                container = Color.Black.copy(alpha = 0.32f), content = Color.White, enabled = selection.playback.recapQueue)
-                            Spacer(Modifier.weight(1f))
-                            if (touchExploration) {
-                                RecapIcon(if (rtl) R.drawable.arrow_forward else R.drawable.arrow_back,
-                                    R.string.recap_previous, { move.value(-1) }, index > 0)
-                                RecapIcon(if (rtl) R.drawable.arrow_back else R.drawable.arrow_forward,
-                                    R.string.recap_next, { move.value(1) }, index < data.chapters.lastIndex)
-                                Spacer(Modifier.weight(1f))
-                            }
-                            if (chapter != RecapChapter.INTRO && chapter != RecapChapter.END) {
-                                if (selection.sharing) ShareProgress()
-                                else StoryButton(R.drawable.share, R.string.share, callbacks.share,
-                                    container = Color.Black.copy(alpha = 0.32f), content = Color.White)
-                            } else Spacer(Modifier.size(48.dp))
-                        }
+                    } finally {
+                        pressing = false
                     }
                 }
+            }) {
+                key(chapter) {
+                    RecapScene(data, chapter, text, scroll, motion, selection, callbacks, onNext = { move.value(1) })
+                }
+            }
+            val soundtrackError = selection.soundtrackFailed || selection.playback.failed ||
+                (!selection.soundtrackStarting && !selection.playback.recapQueue)
+            if (soundtrackError) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.recap_soundtrack_error), Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = 0.8f))
+                    TextButton(callbacks.retrySoundtrack) {
+                        Text(stringResource(R.string.recap_retry_soundtrack), color = foreground, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else if (selection.soundtrackStarting || selection.playback.buffering) {
+                Text(stringResource(R.string.recap_soundtrack_loading), Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = 0.8f))
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                val muted = selection.playback.muted
+                GlassButton(if (muted) R.drawable.volume_off else R.drawable.volume_up,
+                    stringResource(if (muted) R.string.recap_unmute else R.string.recap_mute), callbacks.mute, 52.dp, foreground,
+                    enabled = selection.playback.recapQueue)
+                Spacer(Modifier.weight(1f))
+                if (touchExploration) {
+                    GlassButton(if (rtl) R.drawable.arrow_forward else R.drawable.arrow_back,
+                        stringResource(R.string.recap_previous), { move.value(-1) }, 52.dp, foreground, enabled = index > 0)
+                    Spacer(Modifier.width(10.dp))
+                    GlassButton(if (rtl) R.drawable.arrow_back else R.drawable.arrow_forward,
+                        stringResource(R.string.recap_next), { move.value(1) }, 52.dp, foreground,
+                        enabled = index < data.chapters.lastIndex)
+                    Spacer(Modifier.weight(1f))
+                }
+                if (chapter == RecapChapter.INTRO || chapter == RecapChapter.SUMMARY) Spacer(Modifier.size(52.dp))
+                else if (selection.sharing) ShareProgress()
+                else GlassButton(R.drawable.share, stringResource(R.string.share), callbacks.share, 52.dp, foreground)
             }
         }
     }
 }
 
+private fun Modifier.glass(shape: Shape): Modifier =
+    clip(shape).background(Color.White.copy(alpha = 0.14f)).border(1.dp, Color.White.copy(alpha = 0.3f), shape)
+
 @Composable
-private fun StoryButton(icon: Int, label: Int, onClick: () -> Unit, container: Color, content: Color, enabled: Boolean = true) {
-    Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = container,
-        contentColor = content.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(46.dp)) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), stringResource(label), Modifier.size(22.dp))
-        }
+private fun GlassButton(icon: Int, label: String, onClick: () -> Unit, size: Dp, tint: Color, enabled: Boolean = true) {
+    Box(Modifier.size(size).glass(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), label, Modifier.size(22.dp), tint = tint.copy(alpha = if (enabled) 1f else 0.4f))
     }
+}
+
+@Composable
+private fun EqMark(color: Color) {
+    Row(Modifier.height(18.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        EqHeights.forEach { Box(Modifier.width(2.5.dp).height(it.dp).clip(CircleShape).background(color)) }
+    }
+}
+
+@Composable
+private fun WaveProgress(progress: () -> Float, color: Color, rtl: Boolean, description: String) {
+    Canvas(Modifier.fillMaxWidth().height(16.dp).semantics { contentDescription = description }) {
+        val amplitude = 3.dp.toPx()
+        val half = 15.dp.toPx()
+        val middle = size.height / 2f
+        val path = Path().apply {
+            moveTo(0f, middle)
+            var x = 0f
+            var up = true
+            while (x < size.width) {
+                val next = minOf(x + half, size.width)
+                quadraticTo((x + next) / 2f, if (up) middle - amplitude * 2f else middle + amplitude * 2f, next, middle)
+                x = next
+                up = !up
+            }
+        }
+        val stroke = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round)
+        drawPath(path, color.copy(alpha = 0.3f), style = stroke)
+        val fraction = progress().coerceIn(0f, 1f)
+        clipRect(
+            left = if (rtl) size.width * (1f - fraction) else 0f,
+            right = if (rtl) size.width else size.width * fraction,
+        ) { drawPath(path, color, style = stroke) }
+    }
+}
+
+private fun Modifier.sceneBackground(chapter: RecapChapter): Modifier = drawBehind {
+    val brush = when (chapter) {
+        RecapChapter.INTRO -> Brush.radialGradient(
+            0f to Color(0xFF7A5F06), 0.45f to Color(0xFF2B2204), 1f to WarmBlack,
+            center = Offset(size.width / 2f, size.height), radius = size.height * 0.75f,
+        )
+        RecapChapter.TIME -> Brush.radialGradient(
+            0f to Color(0xFF6B5206), 0.5f to Color(0xFF241C05), 1f to WarmBlack,
+            center = Offset(size.width * 0.2f, size.height), radius = size.height * 0.8f,
+        )
+        RecapChapter.TRACK -> Brush.verticalGradient(
+            0f to Color(0xFFEFE7C9), 0.38f to Color(0xFFDCD2AC), 0.66f to Color(0xFFB7B093), 1f to Color(0xFF6D6852),
+        )
+        RecapChapter.ARTISTS -> Brush.radialGradient(
+            0f to Color(0xFF6A4F06), 0.55f to Color(0xFF241C05), 1f to WarmBlack,
+            center = Offset(size.width / 2f, size.height * 0.3f), radius = size.height * 0.7f,
+        )
+        RecapChapter.PROFILE -> Brush.radialGradient(
+            0f to Color(0xFF8AA56F), 0.48f to Color(0xFF42532F), 1f to Color(0xFF171D11),
+            center = Offset(size.width * 0.8f, size.height * 0.1f), radius = size.height * 0.9f,
+        )
+        else -> Brush.radialGradient(
+            0f to Color(0xFF5A4606), 0.55f to Color(0xFF1D1705), 1f to WarmBlack,
+            center = Offset(size.width / 2f, 0f), radius = size.height * 0.8f,
+        )
+    }
+    drawRect(brush)
 }
 
 private fun springCurve(t: Float): Float = if (t >= 1f) 1f else 1f - exp(-6.5f * t) * cos(9.5f * t)
@@ -386,15 +401,13 @@ private fun Modifier.storyEntrance(
     fromY: Float = 32f,
     initialScale: Float = 1f,
     blur: Float = 14f,
-    drift: Float = 0f,
 ): Modifier = graphicsLayer {
     val elapsed = motion()
     val fraction = ((elapsed - delay) / 900f).coerceIn(0f, 1f)
     val progress = springCurve(fraction)
     alpha = (fraction * 2.4f).coerceIn(0f, 1f)
     translationY = (1f - progress) * fromY.dp.toPx()
-    translationX = (1f - progress) * fromX.dp.toPx() +
-        ((elapsed - delay - 900) / 10_000f).coerceIn(0f, 1f) * drift.dp.toPx()
+    translationX = (1f - progress) * fromX.dp.toPx()
     scaleX = initialScale + (1f - initialScale) * progress
     scaleY = scaleX
     val radius = (1f - fraction * 1.6f).coerceIn(0f, 1f) * blur.dp.toPx()
@@ -403,17 +416,10 @@ private fun Modifier.storyEntrance(
     } else null
 }
 
-@Composable
-private fun RecapStoryBackground(chapter: RecapChapter, animate: Boolean, modifier: Modifier = Modifier) {
-    val scene = RecapAppearance.scene(chapter)
-    val base = remember(scene) { scene.base.map(::Color) }
-    val glow = remember(scene) { scene.glow.map { Color(it).copy(alpha = 0.6f) } }
-    Box(modifier.background(Brush.verticalGradient(base))) {
-        RecapAtmosphere(glow, animate, Modifier.matchParentSize())
-        if (!scene.light) Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f),
-        )))
-    }
+/** Bar that rises from its base once [motion] passes [delay]. */
+private fun Modifier.growBar(motion: () -> Long, delay: Int): Modifier = graphicsLayer {
+    scaleY = springCurve(((motion() - delay) / 900f).coerceIn(0f, 1f)).coerceAtLeast(0f)
+    transformOrigin = TransformOrigin(0.5f, 1f)
 }
 
 @Composable
@@ -423,287 +429,278 @@ private fun RecapScene(
     text: RecapText,
     scroll: ScrollState,
     motion: () -> Long,
-    insights: RecapInsights,
-    onReplay: () -> Unit,
-    onClose: () -> Unit,
+    selection: RecapSelection,
+    callbacks: RecapCallbacks,
+    onNext: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val landscape = maxWidth > maxHeight && maxWidth >= 600.dp
+        val minHeight = maxHeight
         when (chapter) {
-            RecapChapter.INTRO -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.recap_story_intro), Modifier.storyEntrance(motion, initialScale = 0.94f, blur = 20f)
-                    .semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
+            RecapChapter.INTRO -> IntroScene(data, motion, onNext, minHeight, scroll)
+            RecapChapter.TIME -> TimeScene(data, text, motion, minHeight, scroll)
+            RecapChapter.TRACK -> data.songs.firstOrNull()?.let { TrackScene(it, text, motion, callbacks.play, minHeight, scroll) }
+            RecapChapter.ARTISTS -> ArtistsScene(data.artists.take(5), text, motion)
+            RecapChapter.PROFILE -> ProfileScene(selection.insights, motion, minHeight, scroll)
+            else -> SummaryScene(data, selection.sharing, text, motion, callbacks, minHeight, scroll)
+        }
+    }
+}
+
+@Composable
+private fun IntroScene(data: RecapData, motion: () -> Long, onNext: () -> Unit, minHeight: Dp, scroll: ScrollState) {
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Row(Modifier.height(200.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.Bottom) {
+            CoverBars.forEachIndexed { position, height ->
+                Box(Modifier.width(14.dp).height(height.dp).growBar(motion, position * 50).clip(RoundedCornerShape(7.dp))
+                    .background(Brush.verticalGradient(listOf(GoldLight, Color(0xFFC9A52E)))))
             }
-            RecapChapter.TIME, RecapChapter.HABITS -> {
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight),
-                    verticalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (chapter == RecapChapter.TIME) {
-                            val minutes = text.number(data.milliseconds / 60_000)
-                            StoryStatement(stringResource(R.string.recap_month_listening, minutes, data.year.toString()),
-                                stringResource(R.string.recap_listening_minutes, minutes), motion)
-                            Text(text.plays(data.plays) + " · " + stringResource(R.string.recap_distinct_tracks) + " " +
-                                text.number(data.distinctTracks), Modifier.storyEntrance(motion, delay = 420),
-                                style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.72f))
-                        } else {
-                            val days = text.days(data.habits.longestStreak)
-                            StoryStatement(stringResource(R.string.recap_streak_statement, days), days, motion)
-                        }
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(data.year.toString(), Modifier.storyEntrance(motion, delay = 300, initialScale = 0.9f, blur = 20f).semantics { heading() },
+            style = TextStyle(fontSize = 112.sp, lineHeight = 112.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-5).sp),
+            color = GoldLight)
+        Text(stringResource(R.string.recap_s_cover_subtitle), Modifier.storyEntrance(motion, delay = 420),
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium, color = Color.White)
+        Spacer(Modifier.height(36.dp))
+        Row(Modifier.storyEntrance(motion, delay = 700).glass(CircleShape).clickable(role = Role.Button, onClick = onNext)
+            .padding(start = 24.dp, end = 30.dp, top = 15.dp, bottom = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.play), null, Modifier.size(22.dp), tint = Color.White)
+            Text(stringResource(R.string.recap_s_start), Modifier.padding(start = 10.dp),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun TimeScene(data: RecapData, text: RecapText, motion: () -> Long, minHeight: Dp, scroll: ScrollState) {
+    val minutes = text.number(data.milliseconds / 60_000)
+    val peak = data.habits.busiestMonth.takeIf { data.month == null }
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.SpaceBetween) {
+        Column {
+            Text(stringResource(R.string.recap_s_listened), Modifier.storyEntrance(motion), style = MaterialTheme.typography.titleMedium,
+                color = GoldSoft)
+            Text(minutes, Modifier.storyEntrance(motion, delay = 120, blur = 18f).semantics { heading() },
+                style = TextStyle(fontSize = 84.sp, lineHeight = 88.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-4).sp),
+                color = GoldLight, maxLines = 1)
+            Text(stringResource(R.string.recap_s_minutes_in, data.year.toString()), Modifier.storyEntrance(motion, delay = 220),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium, color = Color.White)
+            Text(text.plays(data.plays) + " · " + stringResource(R.string.recap_distinct_tracks) + " " + text.number(data.distinctTracks),
+                Modifier.padding(top = 8.dp).storyEntrance(motion, delay = 300), style = MaterialTheme.typography.bodyMedium, color = GoldSoft)
+        }
+        Column(Modifier.padding(vertical = 24.dp)) {
+            val biggest = data.months.maxOfOrNull { it.milliseconds }?.coerceAtLeast(1L) ?: 1L
+            Row(Modifier.fillMaxWidth().height(150.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom) {
+                data.months.forEachIndexed { position, month ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.fillMaxWidth().widthIn(max = 20.dp).height((14 + 106 * month.milliseconds.toFloat() / biggest).dp)
+                            .growBar(motion, 200 + position * 50).clip(CircleShape)
+                            .background(if (month.month == peak) GoldLight else Color.White.copy(alpha = 0.34f)))
+                        Text(text.month(month.month, short = true).take(1).uppercase(), style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFE6DCC0), maxLines = 1)
                     }
-                    StoryArtworkWall(data, motion, Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
             }
-            RecapChapter.TRACK -> data.songs.firstOrNull()?.let { entry ->
-                val content: @Composable () -> Unit = {
-                    Text(text.chapterTitle(chapter), Modifier.storyEntrance(motion), style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.72f))
-                    Text(entry.title, Modifier.storyEntrance(motion, delay = 320).semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Color.White,
-                        textAlign = if (landscape) TextAlign.Start else TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    if (entry.subtitle.isNotBlank()) Text(entry.subtitle, Modifier.storyEntrance(motion, delay = 400),
-                        style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.72f),
-                        textAlign = if (landscape) TextAlign.Start else TextAlign.Center)
-                    Text(text.minutes(entry.milliseconds) + " · " + text.plays(entry.plays), Modifier.storyEntrance(motion, delay = 480),
-                        style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.6f))
-                }
-                if (landscape) {
-                    Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        HeroArtwork(entry, motion, Modifier.weight(1f).fillMaxHeight(0.8f))
-                        Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+            if (peak != null) Text(stringResource(R.string.recap_s_peak_month, text.month(peak)), Modifier.padding(top = 12.dp)
+                .storyEntrance(motion, delay = 800), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = GoldLight)
+        }
+        Row(Modifier.fillMaxWidth().storyEntrance(motion, delay = 900), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            data.habits.hour?.let { FactChip(stringResource(R.string.recap_s_hour_value, it), stringResource(R.string.recap_s_fav_hour), Modifier.weight(1f)) }
+            data.habits.weekday?.let { FactChip(text.weekday(it), stringResource(R.string.recap_s_fav_day), Modifier.weight(1f)) }
+            if (data.habits.longestStreak > 0) FactChip(text.days(data.habits.longestStreak), stringResource(R.string.recap_s_streak), Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun FactChip(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier.glass(RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = GoldLight,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = GoldSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun TrackScene(entry: RecapEntry, text: RecapText, motion: () -> Long, onPlay: () -> Unit, minHeight: Dp, scroll: ScrollState) {
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+        RecapArtwork(entry, Modifier.fillMaxWidth(0.78f).widthIn(max = 320.dp).aspectRatio(1f)
+            .storyEntrance(motion, delay = 100, initialScale = 0.84f, blur = 0f).shadow(24.dp, RoundedCornerShape(26.dp)), radius = 26)
+        Column(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.year_in_music_top_track), Modifier.storyEntrance(motion, delay = 260),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = CreamInk)
+            Text(entry.title, Modifier.storyEntrance(motion, delay = 340).semantics { heading() },
+                style = TextStyle(fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.SemiBold), color = Color.White,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (entry.subtitle.isNotBlank()) Text(entry.subtitle, Modifier.storyEntrance(motion, delay = 420),
+                style = MaterialTheme.typography.titleMedium, color = Color(0xFFF4EFD9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(Modifier.fillMaxWidth().storyEntrance(motion, delay = 520), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(text.minutes(entry.milliseconds) + " · " + text.plays(entry.plays),
+                Modifier.weight(1f).glass(CircleShape).padding(horizontal = 18.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Color.White, textAlign = TextAlign.Center)
+            GlassButton(R.drawable.play, stringResource(R.string.play), onPlay, 64.dp, Color.White)
+        }
+    }
+}
+
+private class ArtistSpot(val x: Float, val y: Float, val size: Int)
+
+private val ArtistSpots = listOf(
+    ArtistSpot(0.5f, 0.27f, 160), ArtistSpot(0.22f, 0.58f, 112), ArtistSpot(0.78f, 0.6f, 104),
+    ArtistSpot(0.36f, 0.85f, 84), ArtistSpot(0.68f, 0.86f, 76),
+)
+
+@Composable
+private fun ArtistsScene(artists: List<RecapEntry>, text: RecapText, motion: () -> Long) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+        Text(stringResource(R.string.recap_s_your_artists), Modifier.padding(start = 24.dp, top = 8.dp).storyEntrance(motion).semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = Color.White)
+        artists.forEachIndexed { position, artist ->
+            val spot = ArtistSpots[position]
+            val width = spot.size.dp + 60.dp
+            Column(Modifier.width(width).offset(x = maxWidth * spot.x - width / 2, y = maxHeight * spot.y - spot.size.dp / 2)
+                .storyEntrance(motion, delay = 150 + position * 130, initialScale = 0.7f, blur = 0f),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    RecapArtwork(artist, Modifier.size(spot.size.dp).border(if (position == 0) 4.dp else 3.dp,
+                        Gold.copy(alpha = if (position < 3) 1f else 0.6f), CircleShape).padding(3.dp))
+                    Box(Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).background(Gold), contentAlignment = Alignment.Center) {
+                        Text(text.number((position + 1).toLong()), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = GoldInk)
                     }
-                } else {
-                    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-                        HeroArtwork(entry, motion, Modifier.fillMaxWidth(0.78f).padding(bottom = 18.dp))
-                        content()
-                    }
                 }
+                Text(artist.title, Modifier.padding(top = 6.dp), style = if (position == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                if (position < 3) Text(text.minutes(artist.milliseconds), style = MaterialTheme.typography.labelMedium, color = GoldSoft)
             }
-            RecapChapter.SONGS, RecapChapter.ARTISTS, RecapChapter.ALBUMS -> {
-                val entries = when (chapter) {
-                    RecapChapter.ARTISTS -> data.artists
-                    RecapChapter.ALBUMS -> data.albums
-                    else -> data.songs
-                }
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(horizontal = 20.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-                    Text(text.chapterTitle(chapter), Modifier.padding(bottom = 8.dp).storyEntrance(motion, blur = 18f).semantics { heading() },
-                        style = storyDisplay(MaterialTheme.typography.displaySmall), fontWeight = FontWeight.Bold, color = Color.White)
-                    entries.forEachIndexed { position, entry -> RankedStoryRow(entry, position + 1, text, motion, 240 + position * 110) }
-                }
+        }
+    }
+}
+
+@Composable
+private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight: Dp, scroll: ScrollState) {
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.storyEntrance(motion).glass(CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.small_icon), null, Modifier.size(16.dp), tint = Color.White)
+                Text(stringResource(R.string.recap_s_profile_tag), Modifier.padding(start = 6.dp),
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = Color.White)
             }
-            RecapChapter.MONTHS -> MonthWall(data, text, motion)
-            RecapChapter.PROFILE, RecapChapter.ANALYSIS -> InsightScene(chapter, insights, text, scroll, motion, maxHeight)
-            RecapChapter.SUMMARY -> Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
-                Row(Modifier.fillMaxWidth().height(if (landscape) 150.dp else 220.dp).clearAndSetSemantics { }) {
-                    data.songs.take(5).forEachIndexed { position, entry ->
-                        RecapArtwork(entry, Modifier.weight(1f).fillMaxHeight()
-                            .storyEntrance(motion, delay = position * 90, fromY = -48f, initialScale = 1.08f, blur = 0f), shape = RectangleShape)
-                    }
+            when (insights) {
+                is RecapInsights.Ready -> {
+                    Text(insights.profile, Modifier.storyEntrance(motion, delay = 240, blur = 18f).semantics { heading() },
+                        style = TextStyle(fontSize = 25.sp, lineHeight = 33.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                    Text(insights.analysis, Modifier.storyEntrance(motion, delay = 520),
+                        style = MaterialTheme.typography.bodyLarge, color = Color(0xFFEDE6C2))
                 }
-                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
-                    val yearSize = with(LocalDensity.current) { 96.dp.toSp() }
-                    Text(data.year.toString(), Modifier.storyEntrance(motion, delay = 260, initialScale = 0.9f, blur = 22f),
-                        color = Color.White, style = TextStyle(fontSize = yearSize, lineHeight = yearSize,
-                            fontWeight = FontWeight.Bold, letterSpacing = (-2).sp))
-                    val facts = buildList {
-                        data.albums.firstOrNull()?.let { add(Triple(stringResource(R.string.recap_top_album), it.title, it.subtitle)) }
-                        data.songs.firstOrNull()?.let { add(Triple(stringResource(R.string.recap_top_song), it.title, it.subtitle)) }
-                        add(Triple(stringResource(R.string.year_in_music_minutes_unit), text.number(data.milliseconds / 60_000), null))
-                        data.artists.firstOrNull()?.let { add(Triple(stringResource(R.string.recap_top_artist), it.title, null)) }
-                    }
-                    facts.chunked(2).forEachIndexed { rowIndex, row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            row.forEachIndexed { column, (label, value, subtitle) ->
-                                SummaryFact(label, value, subtitle, Modifier.weight(1f)
-                                    .storyEntrance(motion, delay = 460 + rowIndex * 180 + column * 100))
+                else -> Text(stringResource(R.string.recap_ai_loading), Modifier.storyEntrance(motion, delay = 240),
+                    style = MaterialTheme.typography.headlineSmall, color = Color.White.copy(alpha = 0.85f))
+            }
+        }
+        if (insights is RecapInsights.Ready) Column(Modifier.padding(top = 20.dp)) {
+            if (insights.moods.isNotEmpty()) {
+                Text(stringResource(R.string.recap_s_mood_title), Modifier.padding(start = 4.dp, bottom = 10.dp).storyEntrance(motion, delay = 700),
+                    style = MaterialTheme.typography.bodyMedium, color = Color(0xFFEDE6C2))
+                insights.moods.chunked(2).forEachIndexed { row, pair ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEachIndexed { column, mood ->
+                            Box(Modifier.weight(1f).storyEntrance(motion, delay = 800 + (row * 2 + column) * 120)
+                                .clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.1f))
+                                .drawBehind {
+                                    drawRect(GoldLight.copy(alpha = 0.28f), size = Size(size.width * mood.percent / 100f, size.height))
+                                }.border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(22.dp))) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(mood.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${mood.percent}%", style = MaterialTheme.typography.bodyMedium, color = GoldLight)
+                                }
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            RecapChapter.END -> Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(stringResource(R.string.recap_story_end), Modifier.storyEntrance(motion, initialScale = 0.94f, blur = 20f)
-                    .semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.9f))
-                Spacer(Modifier.height(28.dp))
-                TextButton(onReplay, modifier = Modifier.storyEntrance(motion, delay = 300)) {
-                    Icon(painterResource(R.drawable.replay), null, Modifier.size(20.dp), tint = Color.White)
-                    Text(stringResource(R.string.recap_replay), Modifier.padding(start = 8.dp), color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge)
-                }
-                TextButton(onClose, modifier = Modifier.storyEntrance(motion, delay = 420)) {
-                    Text(stringResource(R.string.recap_return_overview), color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.bodyLarge)
-                }
-            }
+            Text(stringResource(if (insights.generatedByAi) R.string.recap_ai_disclaimer else R.string.recap_local_disclaimer),
+                Modifier.padding(start = 4.dp, top = 4.dp).storyEntrance(motion, delay = 1200),
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFE6E0C0))
         }
     }
 }
 
 @Composable
-private fun storyDisplay(style: TextStyle): TextStyle =
-    if (LocalDensity.current.fontScale > 1.3f) MaterialTheme.typography.headlineLarge else style
-
-@Composable
-private fun StoryStatement(statement: String, emphasis: String, motion: () -> Long) {
-    val start = statement.indexOf(emphasis)
-    Text(buildAnnotatedString {
-        append(statement)
-        if (start >= 0) addStyle(SpanStyle(color = Color.White), start, start + emphasis.length)
-    }, Modifier.fillMaxWidth().storyEntrance(motion, delay = 80, blur = 18f).semantics { heading() },
-        color = Color.White.copy(alpha = 0.6f), style = storyDisplay(MaterialTheme.typography.displaySmall),
-        fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
-private fun HeroArtwork(entry: RecapEntry, motion: () -> Long, modifier: Modifier) {
-    RecapArtwork(entry, modifier.widthIn(max = 340.dp).aspectRatio(1f)
-        .storyEntrance(motion, delay = 120, initialScale = 0.84f, blur = 0f)
-        .shadow(28.dp, if (entry.kind == RecapEntryKind.ARTIST) CircleShape else RoundedCornerShape(14.dp)), radius = 14)
-}
-
-@Composable
-private fun RankedStoryRow(entry: RecapEntry, rank: Int, text: RecapText, motion: () -> Long, delay: Int) {
-    Row(Modifier.storyEntrance(motion, delay = delay, fromX = 40f, fromY = 0f, blur = 8f),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(text.number(rank.toLong()), Modifier.widthIn(min = 28.dp), style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.55f))
-        RecapArtwork(entry, Modifier.size(if (rank == 1) 76.dp else 60.dp), radius = 8)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(entry.title, style = if (rank == 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (entry.subtitle.isNotBlank()) Text(entry.subtitle, style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(text.minutes(entry.milliseconds) + " · " + text.plays(entry.plays), style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.6f))
-        }
-    }
-}
-
-@Composable
-private fun StoryArtworkWall(data: RecapData, motion: () -> Long, modifier: Modifier = Modifier) {
-    val artwork = remember(data) { (data.albums + data.songs).distinctBy { it.artwork ?: it.id } }
-    if (artwork.isEmpty()) return
-    BoxWithConstraints(modifier.clipToBounds().clearAndSetSemantics { }) {
-        val tile = maxWidth * 0.3f
-        val gap = 14.dp
-        val rowWidth = tile * 5 + gap * 4
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            repeat(3) { row ->
-                val direction = if (row % 2 == 0) -1f else 1f
-                Row(Modifier.requiredWidth(rowWidth).graphicsLayer {
-                    val drift = (motion() / 12_000f).coerceIn(0f, 1f) * tile.toPx() * 0.9f
-                    translationX = (if (row % 2 == 0) 0.25f else -0.35f) * tile.toPx() + direction * drift
-                }, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    repeat(5) { column ->
-                        RecapArtwork(artwork[(row * 5 + column + row) % artwork.size],
-                            Modifier.width(tile).aspectRatio(1f).storyEntrance(motion,
-                                delay = 200 + row * 130 + column * 60, fromX = 28f * -direction, initialScale = 0.92f, blur = 0f),
-                            radius = 6)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MonthWall(data: RecapData, text: RecapText, motion: () -> Long) {
-    val months = remember(data) { data.months.filter { it.available && it.milliseconds > 0 } }
-    val description = months.joinToString("; ") { month ->
-        listOfNotNull(text.month(month.month), month.artist?.title, text.minutes(month.milliseconds)).joinToString(", ")
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = description }) {
-        val circles = remember(months) { months.mapNotNull { it.artist }.distinctBy { it.id }.take(MonthCircles.size) }
-        circles.forEachIndexed { position, artist ->
-            val spot = MonthCircles[position]
-            val diameter = maxWidth * spot.size
-            RecapArtwork(artist, Modifier.size(diameter)
-                .offset(x = maxWidth * spot.x - diameter / 2, y = maxHeight * spot.y - diameter / 2)
-                .storyEntrance(motion, delay = position * 140, fromY = 0f, initialScale = 0.6f, blur = 0f,
-                    drift = if (position % 2 == 0) 14f else -14f)
-                .clearAndSetSemantics { }, shape = CircleShape)
-        }
-        val names = remember(months, text) { months.map { text.month(it.month, short = true) } }
-        if (names.isNotEmpty()) {
-            val rows = 4
-            val fontSize = with(LocalDensity.current) { (maxHeight / 4.6f).coerceIn(48.dp, 128.dp).toSp() }
-            val width = maxWidth
-            Column(Modifier.fillMaxSize().clearAndSetSemantics { }, verticalArrangement = Arrangement.SpaceEvenly) {
-                repeat(rows) { row ->
-                    val line = remember(names, row) {
-                        List(6) { names[(row * 3 + it) % names.size] }.joinToString(" ")
-                    }
-                    val direction = if (row % 2 == 0) -1f else 1f
-                    Text(line, Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                        .graphicsLayer {
-                            val drift = (motion() / 12_000f).coerceIn(0f, 1f) * width.toPx() * 0.22f
-                            translationX = (if (row % 2 == 0) 0f else -0.42f) * width.toPx() + direction * drift
-                        }
-                        .storyEntrance(motion, delay = 220 + row * 120, fromX = 90f * -direction, fromY = 0f, blur = 10f),
-                        color = Color.White, softWrap = false, maxLines = 1,
-                        style = TextStyle(fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummaryFact(label: String, value: String, subtitle: String?, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.8f))
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (!subtitle.isNullOrBlank()) Text(subtitle.uppercase(LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.labelLarge,
-            color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun InsightScene(
-    chapter: RecapChapter,
-    insights: RecapInsights,
+private fun SummaryScene(
+    data: RecapData,
+    sharing: Boolean,
     text: RecapText,
-    scroll: ScrollState,
     motion: () -> Long,
-    minHeight: androidx.compose.ui.unit.Dp,
+    callbacks: RecapCallbacks,
+    minHeight: Dp,
+    scroll: ScrollState,
 ) {
-    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp, vertical = 28.dp),
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 30.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
-        Text(text.chapterTitle(chapter), Modifier.storyEntrance(motion, blur = 18f).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.72f))
-        when (insights) {
-            is RecapInsights.Ready -> {
-                val body = if (chapter == RecapChapter.PROFILE) insights.profile else insights.analysis
-                Text(body, Modifier.storyEntrance(motion, delay = 240, blur = 18f),
-                    style = storyDisplay(MaterialTheme.typography.headlineMedium), fontWeight = FontWeight.SemiBold, color = Color.White)
-                if (chapter == RecapChapter.ANALYSIS) {
-                    insights.moods.forEachIndexed { position, mood ->
-                        Column(Modifier.fillMaxWidth().storyEntrance(motion, delay = 520 + position * 140), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(mood.label, style = MaterialTheme.typography.bodyLarge, color = Color.White)
-                                Text("${mood.percent}%", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f))
-                            }
-                            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) {
-                                Box(Modifier.fillMaxWidth(mood.percent / 100f).fillMaxHeight().clip(CircleShape).background(Color.White))
-                            }
+        Column(Modifier.fillMaxWidth().storyEntrance(motion, initialScale = 0.94f, blur = 16f)
+            .clip(RoundedCornerShape(36.dp)).border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(36.dp))
+            .background(Brush.radialGradient(0f to Color(0xFF8A6C0B), 0.55f to Color(0xFF3D3005), 1f to Color(0xFF1C1604),
+                center = Offset(900f, 0f), radius = 1400f))
+            .padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                EqMark(GoldLight)
+                Text(stringResource(R.string.app_name), Modifier.padding(start = 8.dp).weight(1f),
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = GoldLight)
+                Text(data.year.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = GoldLight)
+            }
+            Column {
+                Text(text.number(data.milliseconds / 60_000), style = TextStyle(fontSize = 52.sp, lineHeight = 54.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (-2).sp), color = GoldLight, maxLines = 1)
+                Text(stringResource(R.string.year_in_music_minutes_unit), style = MaterialTheme.typography.bodyMedium, color = GoldSoft)
+            }
+            data.artists.firstOrNull()?.let { artist ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    RecapArtwork(artist, Modifier.size(72.dp).border(3.dp, Gold, CircleShape).padding(3.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.recap_s_artist_of_year), style = MaterialTheme.typography.labelMedium, color = GoldSoft)
+                        Text(artist.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                data.songs.take(3).forEachIndexed { position, song ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(text.number((position + 1).toLong()), Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold, color = GoldLight)
+                        RecapArtwork(song, Modifier.size(44.dp), radius = 10)
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (song.subtitle.isNotBlank()) Text(song.subtitle, style = MaterialTheme.typography.labelMedium,
+                                color = GoldSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
-                Text(stringResource(if (insights.generatedByAi) R.string.recap_ai_disclaimer else R.string.recap_local_disclaimer),
-                    Modifier.storyEntrance(motion, delay = 900), style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.6f))
             }
-            else -> Text(stringResource(R.string.recap_ai_loading), Modifier.storyEntrance(motion, delay = 240),
-                style = MaterialTheme.typography.headlineSmall, color = Color.White.copy(alpha = 0.8f))
+        }
+        Row(Modifier.fillMaxWidth().storyEntrance(motion, delay = 400), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(CircleShape).background(Gold).clickable(enabled = !sharing, role = Role.Button, onClick = callbacks.share)
+                .padding(vertical = 15.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                if (sharing) ShareProgress() else Icon(painterResource(R.drawable.share), null, Modifier.size(20.dp), tint = GoldInk)
+                Text(stringResource(R.string.share), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold, color = GoldInk)
+            }
+            Row(Modifier.weight(1f).glass(CircleShape).clickable(role = Role.Button, onClick = callbacks.replay).padding(vertical = 15.dp),
+                horizontalArrangement = Arrangement.Center) {
+                Text(stringResource(R.string.recap_s_rewatch), style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium, color = Color.White)
+            }
         }
     }
 }

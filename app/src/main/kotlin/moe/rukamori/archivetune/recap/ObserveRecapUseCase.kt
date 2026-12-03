@@ -59,20 +59,10 @@ class ObserveRecapUseCase @Inject constructor(private val repository: RecapRepos
         val chapters = buildList {
             add(RecapChapter.INTRO)
             add(RecapChapter.TIME)
-            if (songs.isNotEmpty()) {
-                add(RecapChapter.TRACK)
-                add(RecapChapter.SONGS)
-            }
+            if (songs.isNotEmpty()) add(RecapChapter.TRACK)
             if (artists.isNotEmpty()) add(RecapChapter.ARTISTS)
-            if (albums.isNotEmpty()) add(RecapChapter.ALBUMS)
-            add(RecapChapter.MONTHS)
-            add(RecapChapter.HABITS)
-            if (songs.isNotEmpty() && month == null) {
-                add(RecapChapter.PROFILE)
-                add(RecapChapter.ANALYSIS)
-            }
+            if (songs.isNotEmpty() && month == null) add(RecapChapter.PROFILE)
             add(RecapChapter.SUMMARY)
-            add(RecapChapter.END)
         }
         val monthArtists = monthlyArtists.distinctBy { it.month }.associateBy { it.month }
         return RecapData(

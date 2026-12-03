@@ -34,6 +34,7 @@ import moe.rukamori.archivetune.playback.PlayerConnection
 import moe.rukamori.archivetune.recap.ObserveRecapUseCase
 import moe.rukamori.archivetune.recap.RecapActionsUseCase
 import moe.rukamori.archivetune.recap.RecapChapter
+import moe.rukamori.archivetune.recap.sync.RecapSyncCoordinator
 import moe.rukamori.archivetune.recap.RecapData
 import moe.rukamori.archivetune.recap.RecapEntry
 import moe.rukamori.archivetune.recap.RecapInsights
@@ -71,6 +72,7 @@ class YearInMusicViewModel @Inject constructor(
     private val observeRecap: ObserveRecapUseCase,
     private val actions: RecapActionsUseCase,
     private val insightsUseCase: RecapInsightsUseCase,
+    private val sync: RecapSyncCoordinator,
 ) : ViewModel() {
     private val currentYear: Int
         get() = LocalDate.now().year
@@ -99,6 +101,7 @@ class YearInMusicViewModel @Inject constructor(
 
     init {
         reload()
+        sync.request()
         viewModelScope.launch {
             actions.playback().collect { playback -> updateSelection { it.copy(playback = playback) } }
         }

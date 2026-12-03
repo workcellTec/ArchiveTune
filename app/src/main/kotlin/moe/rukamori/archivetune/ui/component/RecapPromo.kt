@@ -58,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.Month
@@ -69,6 +71,8 @@ import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.RecapHeroDismissedYearKey
 import moe.rukamori.archivetune.recap.RecapEntry
 import moe.rukamori.archivetune.recap.RecapEntryKind
+import moe.rukamori.archivetune.recap.sync.RecapSyncState
+import moe.rukamori.archivetune.recap.sync.RecapSyncViewModel
 import moe.rukamori.archivetune.ui.screens.RecapArtwork
 import moe.rukamori.archivetune.utils.rememberPreference
 
@@ -91,10 +95,10 @@ internal fun recapPromoYear(today: LocalDate = LocalDate.now()): Int? = when (to
 
 /** Top artists of [year] when it has listening data to show, null while loading or when there is none. */
 @Composable
-internal fun rememberRecapPromoArtists(year: Int?): List<RecapEntry>? {
+internal fun rememberRecapPromoArtists(year: Int?, refresh: Any?): List<RecapEntry>? {
     val database = LocalDatabase.current
     var artists by remember(year) { mutableStateOf<List<RecapEntry>?>(null) }
-    LaunchedEffect(year) {
+    LaunchedEffect(year, refresh) {
         artists = if (year == null) null else withContext(Dispatchers.IO) {
             val start = LocalDate.of(year, 1, 1).atStartOfDay()
             val from = start.toInstant(ZoneOffset.UTC).toEpochMilli()
@@ -106,6 +110,15 @@ internal fun rememberRecapPromoArtists(year: Int?): List<RecapEntry>? {
         }
     }
     return artists
+}
+
+/** Starts the account sync while a recap promo is on screen and returns its state, so the promo refreshes when it ends. */
+@Composable
+private fun rememberRecapSyncState(year: Int?): RecapSyncState {
+    if (year == null) return RecapSyncState.Idle
+    val model = hiltViewModel<RecapSyncViewModel>()
+    val state by model.coordinator.state.collectAsStateWithLifecycle()
+    return state
 }
 
 private val HeroBars = floatArrayOf(0.35f, 0.55f, 0.8f, 0.5f, 0.95f, 0.65f, 1f, 0.7f, 0.9f, 0.45f, 0.75f, 0.4f, 0.6f, 0.3f)
@@ -150,7 +163,8 @@ fun RecapHeroCard(onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
     val today = remember { LocalDate.now() }
     val year = if (today.month == Month.DECEMBER) today.year else null
     val (dismissedYear, setDismissedYear) = rememberPreference(RecapHeroDismissedYearKey, defaultValue = 0)
-    val artists = rememberRecapPromoArtists(year)
+    val syncState = rememberRecapSyncState(year)
+    val artists = rememberRecapPromoArtists(year, syncState)
     if (year == null || artists == null || dismissedYear == year) return
     val pop = remember { Animatable(0.92f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 300f)) }
@@ -223,7 +237,8 @@ fun RecapHeroCard(onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun RecapLibraryTile(onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
     val year = remember { recapPromoYear() }
-    val artists = rememberRecapPromoArtists(year)
+    val syncState = rememberRecapSyncState(year)
+    val artists = rememberRecapPromoArtists(year, syncState)
     if (year == null || artists == null) return
     val shape = RoundedCornerShape(28.dp)
     Row(

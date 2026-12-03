@@ -129,6 +129,16 @@ data class RecapInsightSongRow(
     val plays: Long,
 )
 
+/** One play as it travels between devices through the account's cloud copy. [timestamp] uses the same basis as `event.timestamp`. */
+data class SyncedPlay(
+    val videoId: String,
+    val title: String,
+    val artist: String?,
+    val channelId: String?,
+    val timestamp: Long,
+    val playTime: Long,
+)
+
 data class ImportedEventStamp(val songId: String, val timestamp: Long)
 
 data class ImportedArtistName(val id: String, val name: String)

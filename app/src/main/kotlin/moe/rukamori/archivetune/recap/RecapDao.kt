@@ -104,6 +104,17 @@ interface RecapDao {
     """ + RecapPeriod + " GROUP BY s.id ORDER BY milliseconds DESC, plays DESC, s.id ASC LIMIT :limit")
     suspend fun topSongsForInsights(start: Long, end: Long, limit: Int): List<RecapInsightSongRow>
 
+    @Query("""
+        SELECT s.id AS videoId, s.title AS title, a.name AS artist, a.channelId AS channelId,
+               e.timestamp AS timestamp, e.playTime AS playTime
+        FROM event e JOIN song s ON s.id = e.songId
+        LEFT JOIN song_artist_map m ON m.songId = s.id AND m.position = 0
+        LEFT JOIN artist a ON a.id = m.artistId
+        WHERE s.isPodcast = 0 AND e.playTime > 0 AND LENGTH(s.id) = 11
+        ORDER BY e.timestamp ASC, s.id ASC
+    """)
+    suspend fun exportPlays(): List<SyncedPlay>
+
     @Query("SELECT songId, timestamp FROM event WHERE timestamp >= :start AND timestamp <= :end")
     suspend fun eventStamps(start: Long, end: Long): List<ImportedEventStamp>
 

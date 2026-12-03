@@ -22,6 +22,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.recap.sync.RecapSyncCoordinator
+import moe.rukamori.archivetune.recap.sync.RecapSyncResult
+import moe.rukamori.archivetune.recap.sync.RecapSyncState
 import moe.rukamori.archivetune.recap.takeout.TakeoutFailure
 import moe.rukamori.archivetune.recap.takeout.TakeoutImportState
 import moe.rukamori.archivetune.recap.takeout.TakeoutImporter
@@ -31,11 +34,13 @@ import moe.rukamori.archivetune.ui.component.PreferenceGroup
 @HiltViewModel
 class TakeoutImportViewModel @Inject constructor(
     val importer: TakeoutImporter,
+    val sync: RecapSyncCoordinator,
 ) : ViewModel()
 
 @Composable
 fun TakeoutImportGroup(viewModel: TakeoutImportViewModel = hiltViewModel()) {
     val state by viewModel.importer.state.collectAsStateWithLifecycle()
+    val syncState by viewModel.sync.state.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importer.start(uri)
     }
@@ -66,6 +71,25 @@ fun TakeoutImportGroup(viewModel: TakeoutImportViewModel = hiltViewModel()) {
                     viewModel.importer.dismiss()
                     picker.launch(arrayOf("*/*"))
                 },
+            )
+        }
+        item {
+            val syncing = syncState is RecapSyncState.Running
+            PreferenceEntry(
+                title = { Text(stringResource(R.string.recap_sync_title)) },
+                description = when (val current = syncState) {
+                    RecapSyncState.Idle -> stringResource(R.string.recap_sync_desc)
+                    RecapSyncState.Running -> stringResource(R.string.recap_sync_running)
+                    is RecapSyncState.Finished -> when (val result = current.result) {
+                        is RecapSyncResult.Synced -> stringResource(R.string.recap_sync_done, result.received)
+                        RecapSyncResult.NotLinked -> stringResource(R.string.recap_sync_not_linked)
+                        RecapSyncResult.NotAvailable -> stringResource(R.string.recap_sync_unavailable)
+                        RecapSyncResult.Failed -> stringResource(R.string.recap_sync_failed)
+                    }
+                },
+                icon = { Icon(painterResource(R.drawable.sync), null) },
+                isEnabled = !syncing,
+                onClick = { viewModel.sync.request(force = true) },
             )
         }
     }

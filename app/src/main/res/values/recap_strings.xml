@@ -96,4 +96,11 @@
     <string name="recap_s_start">Start</string>
     <string name="recap_s_rewatch">Replay</string>
     <string name="recap_s_cover_subtitle">Your year in music</string>
+    <string name="recap_sync_title">Sync recap with your Google account</string>
+    <string name="recap_sync_desc">Merges the plays from all your devices through the Google Drive backup account.</string>
+    <string name="recap_sync_running">Syncing…</string>
+    <string name="recap_sync_done">Synced. %1$d new plays received from other devices.</string>
+    <string name="recap_sync_not_linked">Link a Google account in Google Drive backup first.</string>
+    <string name="recap_sync_failed">Could not sync. Check your connection and the Google Drive backup account.</string>
+    <string name="recap_sync_unavailable">Not available in this version of the app.</string>
 </resources>

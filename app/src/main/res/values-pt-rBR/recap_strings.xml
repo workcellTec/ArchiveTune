@@ -98,4 +98,11 @@
     <string name="recap_s_start">Começar</string>
     <string name="recap_s_rewatch">Rever</string>
     <string name="recap_s_cover_subtitle">Seu ano em música</string>
+    <string name="recap_sync_title">Sincronizar recap com a conta Google</string>
+    <string name="recap_sync_desc">Junta as reproduções de todos os seus aparelhos pela conta do backup no Google Drive.</string>
+    <string name="recap_sync_running">Sincronizando…</string>
+    <string name="recap_sync_done">Sincronizado. %1$d reproduções novas recebidas de outros aparelhos.</string>
+    <string name="recap_sync_not_linked">Conecte uma conta Google no backup do Google Drive primeiro.</string>
+    <string name="recap_sync_failed">Não foi possível sincronizar. Verifique a conexão e a conta do backup do Google Drive.</string>
+    <string name="recap_sync_unavailable">Indisponível nesta versão do app.</string>
 </resources>

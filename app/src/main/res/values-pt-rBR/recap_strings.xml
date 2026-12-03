@@ -76,8 +76,8 @@
     <string name="recap_ai_loading">Lendo suas músicas mais ouvidas…</string>
     <string name="recap_ai_disclaimer">Escrito por IA a partir das suas músicas mais ouvidas. Pode errar.</string>
     <string name="recap_local_disclaimer">Gerado no aparelho a partir das suas músicas mais ouvidas. Conecte um provedor de IA nas configurações para uma leitura mais rica.</string>
-    <string name="recap_fallback_profile">Você é como %1$s: gosta de %2$s, mas no final sempre volta para %3$s.</string>
-    <string name="recap_fallback_analysis">Seu ano foi liderado por %1$s, seguido de %2$s e %3$s.</string>
+    <string name="recap_fallback_profile">Você ouviu %3$s tantas vezes que a música já devia te pagar royalties. %1$s e %2$s só fizeram figuração.</string>
+    <string name="recap_fallback_analysis">%1$s foi seu ano inteiro, %2$s e %3$s só apareceram para você fingir que tem variedade.</string>
     <string name="recap_home_title">Seu recap %1$d chegou</string>
     <string name="recap_home_subtitle">Reviva seu ano na música</string>
     <string name="recap_home_dismiss">Dispensar recap</string>

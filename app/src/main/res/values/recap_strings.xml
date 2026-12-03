@@ -74,8 +74,8 @@
     <string name="recap_ai_loading">Reading your top songs…</string>
     <string name="recap_ai_disclaimer">Written by AI from your top songs. It may be wrong.</string>
     <string name="recap_local_disclaimer">Generated on your device from your top songs. Connect an AI provider in settings for a richer reading.</string>
-    <string name="recap_fallback_profile">You are like %1$s: you love %2$s, but in the end you always come back to %3$s.</string>
-    <string name="recap_fallback_analysis">Your year was led by %1$s, followed by %2$s and %3$s.</string>
+    <string name="recap_fallback_profile">You played %3$s so many times it should be paying you royalties. %1$s and %2$s were just extras.</string>
+    <string name="recap_fallback_analysis">%1$s was basically your whole year, with %2$s and %3$s showing up so you could pretend you have variety.</string>
     <string name="recap_home_title">Your %1$d recap is ready</string>
     <string name="recap_home_subtitle">Relive your year in music</string>
     <string name="recap_home_dismiss">Dismiss recap</string>

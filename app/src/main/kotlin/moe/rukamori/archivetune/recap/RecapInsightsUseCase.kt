@@ -73,7 +73,6 @@ class RecapInsightsUseCase @Inject constructor(
         songs: List<RecapInsightSongRow>,
     ): RecapInsights.Ready {
         val language = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH).ifBlank { "English" }
-        val openers = if (Locale.getDefault().language == "pt") "\"Você é como …\"" else "\"You are like …\""
         val payload = JSONObject().put("year", year).put(
             "topSongs",
             JSONArray().apply {
@@ -85,14 +84,15 @@ class RecapInsightsUseCase @Inject constructor(
         val answer = AiTextService.complete(
             config = config,
             systemPrompt = """
-                You write a playful, warm "year in music" reading for one listener from their most played songs.
-                Write every text value in $language.
+                You are a witty friend roasting one listener's "year in music" using only their most played songs.
+                Tone: light, funny and affectionately sarcastic, like a stand-up comedian who likes the person. Teasing is about habits (repeats, obsessions, taste swings), never about the person's body, identity, health or beliefs. Never cruel.
+                Write every text value in $language, in natural everyday spoken style with slang that fits $language. Never leave English words in a non-English answer.
                 Return JSON only, with this shape:
                 {"profile":"...","analysis":"...","moods":[{"label":"...","percent":0}]}
-                - "profile": exactly three short sentences, entirely in $language. Sentence 1 compares the listener to a vivid personality image, opening with: $openers. Sentence 2 says what the listener likes, based on the songs. Sentence 3 starts with the $language equivalent of "but in the end you always" and reveals something the top songs share. Never leave English words in a non-English answer.
-                - "analysis": two or three sentences about the mood, era and style of the songs.
-                - "moods": exactly four entries, percent values between 0 and 100 describing how much each mood (for example energy, nostalgia, melancholy, joy) shows in the songs.
-                Do not invent facts about the person beyond what the songs suggest. No markdown, no text outside the JSON.
+                - "profile": two or three short sentences with one clear joke or sarcastic punchline that uses the real top song titles or artists and the play counts. Do not start with a generic comparison.
+                - "analysis": two or three short sentences, funny and sarcastic, about the mood, era and style of the songs and about how much they were repeated.
+                - "moods": exactly four entries with short funny labels, percent values between 0 and 100 describing how much each mood (for example energy, nostalgia, melancholy, joy) shows in the songs.
+                Use only the data given. Do not invent facts about the person beyond what the songs and play counts suggest. No markdown, no text outside the JSON.
             """.trimIndent(),
             userPrompt = payload.toString(),
             temperature = 0.7,

@@ -67,6 +67,10 @@ class ObserveRecapUseCase @Inject constructor(private val repository: RecapRepos
             if (albums.isNotEmpty()) add(RecapChapter.ALBUMS)
             add(RecapChapter.MONTHS)
             add(RecapChapter.HABITS)
+            if (songs.isNotEmpty() && month == null) {
+                add(RecapChapter.PROFILE)
+                add(RecapChapter.ANALYSIS)
+            }
             add(RecapChapter.SUMMARY)
             add(RecapChapter.END)
         }

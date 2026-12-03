@@ -36,6 +36,8 @@ import moe.rukamori.archivetune.recap.RecapActionsUseCase
 import moe.rukamori.archivetune.recap.RecapChapter
 import moe.rukamori.archivetune.recap.RecapData
 import moe.rukamori.archivetune.recap.RecapEntry
+import moe.rukamori.archivetune.recap.RecapInsights
+import moe.rukamori.archivetune.recap.RecapInsightsUseCase
 import moe.rukamori.archivetune.recap.RecapEntryKind
 import moe.rukamori.archivetune.recap.RecapMenu
 import moe.rukamori.archivetune.recap.RecapMonthState
@@ -68,6 +70,7 @@ class YearInMusicViewModel @Inject constructor(
     private val savedState: SavedStateHandle,
     private val observeRecap: ObserveRecapUseCase,
     private val actions: RecapActionsUseCase,
+    private val insightsUseCase: RecapInsightsUseCase,
 ) : ViewModel() {
     private val currentYear: Int
         get() = LocalDate.now().year
@@ -92,6 +95,7 @@ class YearInMusicViewModel @Inject constructor(
     private var shareJob: Job? = null
     private var shareRequest = 0L
     private var soundtrackJob: Job? = null
+    private var insightsJob: Job? = null
 
     init {
         reload()
@@ -193,6 +197,7 @@ class YearInMusicViewModel @Inject constructor(
         }
         cancelShare()
         soundtrackJob?.cancel()
+        insightsJob?.cancel()
         actions.releaseMute()
         actionJob?.cancel()
         monthJob?.cancel()
@@ -203,7 +208,7 @@ class YearInMusicViewModel @Inject constructor(
         savedState["recap_chapter"] = RecapChapter.INTRO.name
         state.value = YearInMusicUiState.Loading(state.value.selection.copy(year = year, story = false, month = null,
             chapter = RecapChapter.INTRO, yearPickerOpen = false, sharing = false,
-            soundtrackStarting = false, soundtrackFailed = false))
+            soundtrackStarting = false, soundtrackFailed = false, insights = RecapInsights.Idle))
         reload()
     }
 
@@ -226,7 +231,27 @@ class YearInMusicViewModel @Inject constructor(
                 else current.copy(selection = selection, storyData = if (show) success.data else null)
             } else current
         }
-        if (show) retrySoundtrack()
+        if (show) {
+            retrySoundtrack()
+            loadInsights()
+        }
+    }
+
+    private fun loadInsights() {
+        val year = state.value.selection.year
+        if (state.value.selection.insights is RecapInsights.Ready || insightsJob?.isActive == true) return
+        updateSelection { it.copy(insights = RecapInsights.Loading) }
+        insightsJob = viewModelScope.launch {
+            val result = try {
+                insightsUseCase(year)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                reportException(failure)
+                null
+            }
+            if (state.value.selection.year == year) updateSelection { it.copy(insights = result ?: RecapInsights.Idle) }
+        }
     }
 
     fun replayStory() = selectChapter(RecapChapter.INTRO)

@@ -91,6 +91,7 @@ import moe.rukamori.archivetune.constants.ShowTagsInLibraryKey
 import moe.rukamori.archivetune.constants.toLibraryFilterOrder
 import moe.rukamori.archivetune.constants.toPlaylistTagOrder
 import moe.rukamori.archivetune.db.entities.TagEntity
+import moe.rukamori.archivetune.ui.component.RecapLibraryTile
 import moe.rukamori.archivetune.ui.component.TagsManagementDialog
 import moe.rukamori.archivetune.ui.utils.resetHeightOffset
 import moe.rukamori.archivetune.utils.rememberEnumPreference
@@ -231,6 +232,8 @@ fun LibraryScreen(
                 scrollBehavior.state.resetHeightOffset()
                 tabListState.centerItem(pagerState.currentPage.coerceIn(0, libraryFilters.lastIndex))
             }
+
+            RecapLibraryTile(onOpen = { year -> navController.navigate("year_in_music?year=$year") })
 
             Box(
                 modifier =

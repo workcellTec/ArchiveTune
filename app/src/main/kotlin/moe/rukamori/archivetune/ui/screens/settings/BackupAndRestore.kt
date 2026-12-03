@@ -312,6 +312,8 @@ fun BackupAndRestore(
                 },
             )
 
+            TakeoutImportGroup()
+
             PreferenceGroup(title = stringResource(R.string.internal_service)) {
                 item {
                     PreferenceEntry(

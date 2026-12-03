@@ -40,7 +40,9 @@ import moe.rukamori.archivetune.utils.reportException
 class RecapShareRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    internal suspend fun export(data: RecapData, chapter: RecapChapter, font: Typeface): Uri {
+    internal suspend fun export(data: RecapData, requested: RecapChapter, font: Typeface): Uri {
+        // The AI slides have no share layout of their own; they share the summary card.
+        val chapter = if (requested == RecapChapter.PROFILE || requested == RecapChapter.ANALYSIS) RecapChapter.SUMMARY else requested
         val entries: List<RecapEntry> = when (chapter) {
             RecapChapter.ARTISTS -> data.artists
             RecapChapter.ALBUMS -> data.albums
@@ -156,6 +158,7 @@ private class RecapPoster(
                     72f, 250f, 936, 96f, 5, bold = true)
                 artworkWall(entries, 800f, 300f)
             }
+            RecapChapter.PROFILE, RecapChapter.ANALYSIS -> Unit
             RecapChapter.SUMMARY -> {
                 if (data.songs.isNotEmpty()) {
                     val width = 1080f / data.songs.size

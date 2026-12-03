@@ -8,7 +8,13 @@
 package moe.rukamori.archivetune.recap
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import moe.rukamori.archivetune.db.entities.ArtistEntity
+import moe.rukamori.archivetune.db.entities.Event
+import moe.rukamori.archivetune.db.entities.SongArtistMap
+import moe.rukamori.archivetune.db.entities.SongEntity
 
 private const val EligibleMusic = """
     s.isPodcast = 0 AND e.playTime > 0
@@ -87,4 +93,41 @@ interface RecapDao {
         FROM event e JOIN song s ON s.id = e.songId WHERE
     """ + RecapPeriod + " GROUP BY day, hour ORDER BY day, hour")
     suspend fun dayHours(start: Long, end: Long): List<RecapDayHourRow>
+
+    @Query("""
+        SELECT s.id, s.title,
+               COALESCE((SELECT GROUP_CONCAT(artist.name, ', ')
+                         FROM song_artist_map names JOIN artist ON artist.id = names.artistId
+                         WHERE names.songId = s.id), '') AS subtitle,
+               SUM(e.playTime) AS milliseconds, COUNT(*) AS plays
+        FROM event e JOIN song s ON s.id = e.songId WHERE
+    """ + RecapPeriod + " GROUP BY s.id ORDER BY milliseconds DESC, plays DESC, s.id ASC LIMIT :limit")
+    suspend fun topSongsForInsights(start: Long, end: Long, limit: Int): List<RecapInsightSongRow>
+
+    @Query("SELECT songId, timestamp FROM event WHERE timestamp >= :start AND timestamp <= :end")
+    suspend fun eventStamps(start: Long, end: Long): List<ImportedEventStamp>
+
+    @Query("SELECT id FROM song WHERE id IN (:ids)")
+    suspend fun existingSongIds(ids: List<String>): List<String>
+
+    @Query("SELECT id, name FROM artist")
+    suspend fun artistNames(): List<ImportedArtistName>
+
+    @Query("SELECT id FROM artist WHERE id IN (:ids)")
+    suspend fun existingArtistIds(ids: List<String>): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertImportedSongs(songs: List<SongEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertImportedArtists(artists: List<ArtistEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertImportedMaps(maps: List<SongArtistMap>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertImportedEvents(events: List<Event>)
+
+    @Query("UPDATE song SET totalPlayTime = totalPlayTime + :milliseconds WHERE id = :songId")
+    suspend fun addTotalPlayTime(songId: String, milliseconds: Long)
 }

@@ -13,7 +13,7 @@ import java.time.LocalDate
 
 enum class RecapEntryKind { SONG, ARTIST, ALBUM }
 
-enum class RecapChapter { INTRO, TIME, TRACK, SONGS, ARTISTS, ALBUMS, MONTHS, HABITS, SUMMARY, END }
+enum class RecapChapter { INTRO, TIME, TRACK, SONGS, ARTISTS, ALBUMS, MONTHS, HABITS, PROFILE, ANALYSIS, SUMMARY, END }
 
 @Immutable
 data class RecapEntry(
@@ -72,7 +72,25 @@ data class RecapSelection(
     val playback: RecapPlayback = RecapPlayback(),
     val soundtrackStarting: Boolean = false,
     val soundtrackFailed: Boolean = false,
+    val insights: RecapInsights = RecapInsights.Idle,
 )
+
+@Immutable
+data class RecapMood(val label: String, val percent: Int)
+
+@Immutable
+sealed interface RecapInsights {
+    data object Idle : RecapInsights
+    data object Loading : RecapInsights
+
+    /** [profile] is the three-sentence profile, [analysis] the short song analysis; [generatedByAi] false = local fallback. */
+    data class Ready(
+        val profile: String,
+        val analysis: String,
+        val moods: ImmutableList<RecapMood>,
+        val generatedByAi: Boolean,
+    ) : RecapInsights
+}
 
 @Immutable
 data class RecapPlayback(
@@ -102,6 +120,18 @@ data class RecapRankedRow(
     val milliseconds: Long,
     val plays: Long,
 )
+
+data class RecapInsightSongRow(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val milliseconds: Long,
+    val plays: Long,
+)
+
+data class ImportedEventStamp(val songId: String, val timestamp: Long)
+
+data class ImportedArtistName(val id: String, val name: String)
 
 data class RecapDayHourRow(val day: String, val hour: Int, val milliseconds: Long)
 

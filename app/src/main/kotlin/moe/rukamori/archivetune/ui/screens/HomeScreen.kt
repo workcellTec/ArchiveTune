@@ -77,6 +77,7 @@ import moe.rukamori.archivetune.extensions.toMediaItem
 import moe.rukamori.archivetune.playback.PlayerConnection
 import moe.rukamori.archivetune.playback.queues.ListQueue
 import moe.rukamori.archivetune.playback.queues.YouTubeQueue
+import moe.rukamori.archivetune.ui.component.RecapHeroCard
 import moe.rukamori.archivetune.ui.component.ExpressivePullToRefreshBox
 import moe.rukamori.archivetune.ui.component.LocalMenuState
 import moe.rukamori.archivetune.ui.component.MenuState
@@ -367,6 +368,13 @@ private fun HomeContent(
                             .fillMaxWidth()
                             .align(Alignment.TopCenter),
                 ) {
+                    item(key = "home_recap_hero", contentType = "recap_hero") {
+                        RecapHeroCard(
+                            onOpen = { year -> navController.navigate("year_in_music?year=$year") },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+
                     if (uiState.showCategoryChips) {
                         item(
                             key = "home_category_chips",

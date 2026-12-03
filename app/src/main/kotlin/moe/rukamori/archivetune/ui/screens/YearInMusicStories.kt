@@ -122,6 +122,7 @@ import moe.rukamori.archivetune.recap.RecapChapter
 import moe.rukamori.archivetune.recap.RecapData
 import moe.rukamori.archivetune.recap.RecapEntry
 import moe.rukamori.archivetune.recap.RecapEntryKind
+import moe.rukamori.archivetune.recap.RecapInsights
 import moe.rukamori.archivetune.recap.RecapSelection
 import moe.rukamori.archivetune.recap.RecapText
 import moe.rukamori.archivetune.utils.rememberPreference
@@ -169,6 +170,7 @@ internal fun RecapStories(
     val duration = when (chapter) {
         RecapChapter.INTRO -> 2_000L
         RecapChapter.SUMMARY -> 12_000L
+        RecapChapter.PROFILE, RecapChapter.ANALYSIS -> 12_000L
         RecapChapter.END -> 0L
         else -> 8_000L
     }
@@ -322,7 +324,7 @@ internal fun RecapStories(
                         }
                     }) {
                         key(chapter) {
-                            RecapScene(data, chapter, text, scroll, motion,
+                            RecapScene(data, chapter, text, scroll, motion, selection.insights,
                                 onReplay = { paused = false; callbacks.replay() }, onClose = { callbacks.story(false) })
                         }
                     }
@@ -422,6 +424,7 @@ private fun RecapScene(
     text: RecapText,
     scroll: ScrollState,
     motion: () -> Long,
+    insights: RecapInsights,
     onReplay: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -495,6 +498,7 @@ private fun RecapScene(
                 }
             }
             RecapChapter.MONTHS -> MonthWall(data, text, motion)
+            RecapChapter.PROFILE, RecapChapter.ANALYSIS -> InsightScene(chapter, insights, text, scroll, motion, maxHeight)
             RecapChapter.SUMMARY -> Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
                 Row(Modifier.fillMaxWidth().height(if (landscape) 150.dp else 220.dp).clearAndSetSemantics { }) {
                     data.songs.take(5).forEachIndexed { position, entry ->
@@ -661,5 +665,46 @@ private fun SummaryFact(label: String, value: String, subtitle: String?, modifie
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (!subtitle.isNullOrBlank()) Text(subtitle.uppercase(LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.labelLarge,
             color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun InsightScene(
+    chapter: RecapChapter,
+    insights: RecapInsights,
+    text: RecapText,
+    scroll: ScrollState,
+    motion: () -> Long,
+    minHeight: androidx.compose.ui.unit.Dp,
+) {
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
+        Text(text.chapterTitle(chapter), Modifier.storyEntrance(motion, blur = 18f).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.72f))
+        when (insights) {
+            is RecapInsights.Ready -> {
+                val body = if (chapter == RecapChapter.PROFILE) insights.profile else insights.analysis
+                Text(body, Modifier.storyEntrance(motion, delay = 240, blur = 18f),
+                    style = storyDisplay(MaterialTheme.typography.headlineMedium), fontWeight = FontWeight.SemiBold, color = Color.White)
+                if (chapter == RecapChapter.ANALYSIS) {
+                    insights.moods.forEachIndexed { position, mood ->
+                        Column(Modifier.fillMaxWidth().storyEntrance(motion, delay = 520 + position * 140), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(mood.label, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                                Text("${mood.percent}%", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f))
+                            }
+                            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) {
+                                Box(Modifier.fillMaxWidth(mood.percent / 100f).fillMaxHeight().clip(CircleShape).background(Color.White))
+                            }
+                        }
+                    }
+                }
+                Text(stringResource(if (insights.generatedByAi) R.string.recap_ai_disclaimer else R.string.recap_local_disclaimer),
+                    Modifier.storyEntrance(motion, delay = 900), style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.6f))
+            }
+            else -> Text(stringResource(R.string.recap_ai_loading), Modifier.storyEntrance(motion, delay = 240),
+                style = MaterialTheme.typography.headlineSmall, color = Color.White.copy(alpha = 0.8f))
+        }
     }
 }

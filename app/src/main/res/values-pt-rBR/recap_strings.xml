@@ -62,4 +62,24 @@
         <item quantity="many">%1$s dias</item>
         <item quantity="other">%1$s dias</item>
     </plurals>
+    <string name="takeout_import_group">Recap do ano</string>
+    <string name="takeout_import_title">Importar histórico do YouTube Music</string>
+    <string name="takeout_import_desc">Adicione seu histórico do Google Takeout (watch-history.json) para o recap cobrir o ano inteiro</string>
+    <string name="takeout_import_running">Importando… %1$d de %2$d</string>
+    <string name="takeout_import_cancel">Cancelar</string>
+    <string name="takeout_import_done">%1$d reproduções adicionadas (%2$d já existiam, %3$d músicas novas)</string>
+    <string name="takeout_import_err_json">Este arquivo não é um histórico em JSON. No Google Takeout escolha YouTube e YouTube Music → Histórico, formato JSON.</string>
+    <string name="takeout_import_err_empty">Nenhuma reprodução do YouTube Music foi encontrada neste arquivo.</string>
+    <string name="takeout_import_err_read">Não foi possível ler o arquivo.</string>
+    <string name="recap_chapter_profile">Seu perfil</string>
+    <string name="recap_chapter_analysis">Seu som</string>
+    <string name="recap_ai_loading">Lendo suas músicas mais ouvidas…</string>
+    <string name="recap_ai_disclaimer">Escrito por IA a partir das suas músicas mais ouvidas. Pode errar.</string>
+    <string name="recap_local_disclaimer">Gerado no aparelho a partir das suas músicas mais ouvidas. Conecte um provedor de IA nas configurações para uma leitura mais rica.</string>
+    <string name="recap_fallback_profile">Você é como %1$s: gosta de %2$s, mas no final sempre volta para %3$s.</string>
+    <string name="recap_fallback_analysis">Seu ano foi liderado por %1$s, seguido de %2$s e %3$s.</string>
+    <string name="recap_home_title">Seu recap %1$d chegou</string>
+    <string name="recap_home_subtitle">Reviva seu ano na música</string>
+    <string name="recap_home_dismiss">Dispensar recap</string>
+    <string name="recap_library_title">Recap %1$d</string>
 </resources>

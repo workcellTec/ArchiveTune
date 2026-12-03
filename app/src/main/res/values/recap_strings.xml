@@ -60,4 +60,24 @@
     <string name="recap_month_accessibility">%1$s, %2$s</string>
     <string name="recap_future_month">Not available yet</string>
     <string name="recap_ranked_by_time">Ranked by listening time</string>
+    <string name="takeout_import_group">Year recap</string>
+    <string name="takeout_import_title">Import YouTube Music history</string>
+    <string name="takeout_import_desc">Add your Google Takeout history (watch-history.json) so the recap covers the whole year</string>
+    <string name="takeout_import_running">Importing… %1$d of %2$d</string>
+    <string name="takeout_import_cancel">Cancel</string>
+    <string name="takeout_import_done">%1$d plays added (%2$d already existed, %3$d new songs)</string>
+    <string name="takeout_import_err_json">This is not a JSON history. In Google Takeout pick YouTube and YouTube Music → History, format JSON.</string>
+    <string name="takeout_import_err_empty">No YouTube Music plays were found in this file.</string>
+    <string name="takeout_import_err_read">The file could not be read.</string>
+    <string name="recap_chapter_profile">Your profile</string>
+    <string name="recap_chapter_analysis">Your sound</string>
+    <string name="recap_ai_loading">Reading your top songs…</string>
+    <string name="recap_ai_disclaimer">Written by AI from your top songs. It may be wrong.</string>
+    <string name="recap_local_disclaimer">Generated on your device from your top songs. Connect an AI provider in settings for a richer reading.</string>
+    <string name="recap_fallback_profile">You are like %1$s: you love %2$s, but in the end you always come back to %3$s.</string>
+    <string name="recap_fallback_analysis">Your year was led by %1$s, followed by %2$s and %3$s.</string>
+    <string name="recap_home_title">Your %1$d recap is ready</string>
+    <string name="recap_home_subtitle">Relive your year in music</string>
+    <string name="recap_home_dismiss">Dismiss recap</string>
+    <string name="recap_library_title">%1$d recap</string>
 </resources>

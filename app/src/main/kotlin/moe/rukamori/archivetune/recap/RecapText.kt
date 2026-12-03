@@ -48,6 +48,8 @@ internal object RecapAppearance {
         RecapChapter.INTRO -> Pastel
         RecapChapter.TIME, RecapChapter.HABITS -> Lagoon
         RecapChapter.ARTISTS -> Ember
+        RecapChapter.PROFILE -> Grove
+        RecapChapter.ANALYSIS -> Ember
         RecapChapter.ALBUMS -> Grove
         else -> Cobalt
     }
@@ -90,6 +92,8 @@ internal class RecapText(private val context: Context) {
         RecapChapter.ALBUMS -> R.string.albums
         RecapChapter.MONTHS -> R.string.recap_months
         RecapChapter.HABITS -> R.string.recap_habits
+        RecapChapter.PROFILE -> R.string.recap_chapter_profile
+        RecapChapter.ANALYSIS -> R.string.recap_chapter_analysis
         RecapChapter.SUMMARY -> R.string.recap_summary
         RecapChapter.END -> R.string.recap_story_end
     })

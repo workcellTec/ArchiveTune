@@ -25,7 +25,7 @@ internal data class TakeoutPlay(
 
 internal class TakeoutFormatException(val reason: TakeoutFailure) : IOException(reason.name)
 
-internal enum class TakeoutFailure { NOT_JSON, NO_MUSIC, UNREADABLE }
+enum class TakeoutFailure { NOT_JSON, NO_MUSIC, UNREADABLE }
 
 /**
  * Streams a Takeout `watch-history.json` and keeps only YouTube Music plays.

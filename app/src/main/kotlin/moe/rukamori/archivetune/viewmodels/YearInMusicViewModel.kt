@@ -361,7 +361,13 @@ class YearInMusicViewModel @Inject constructor(
         updateSelection { it.copy(sharing = true, actionMessage = null) }
         shareJob = viewModelScope.launch {
             try {
-                val uri = actions.share(data, chapter, font)
+                // The card carries the AI texts, so it must use the exact ones the story shows: wait for them if still loading.
+                if (selection.month == null && state.value.selection.insights !is RecapInsights.Ready) {
+                    loadInsights()
+                    insightsJob?.join()
+                }
+                val insights = (state.value.selection.insights as? RecapInsights.Ready)?.takeIf { selection.month == null }
+                val uri = actions.share(data, chapter, font, insights)
                 if (request == shareRequest) eventChannel.send(RecapEvent.Share(uri, request))
             } catch (cancelled: CancellationException) {
                 throw cancelled

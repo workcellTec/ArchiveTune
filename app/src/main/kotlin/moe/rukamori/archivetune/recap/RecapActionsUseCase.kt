@@ -30,8 +30,8 @@ class RecapActionsUseCase @Inject constructor(
     internal fun toggleMute() = repository.toggleMute()
     internal fun playback() = repository.playback()
 
-    internal suspend fun share(data: RecapData, chapter: RecapChapter, font: Typeface) =
-        shares.export(data, if (data.month == null && chapter in data.chapters) chapter else RecapChapter.SUMMARY, font)
+    internal suspend fun share(data: RecapData, chapter: RecapChapter, font: Typeface, insights: RecapInsights.Ready?) =
+        shares.export(data, if (data.month == null && chapter in data.chapters) chapter else RecapChapter.SUMMARY, font, insights)
 
     internal suspend fun play(data: RecapData, songId: String?, title: String) {
         val songs = eligibleSongs(data)

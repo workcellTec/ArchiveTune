@@ -40,7 +40,8 @@ import moe.rukamori.archivetune.utils.reportException
 class RecapShareRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    internal suspend fun export(data: RecapData, requested: RecapChapter, font: Typeface): Uri {
+    internal suspend fun export(data: RecapData, requested: RecapChapter, font: Typeface, insights: RecapInsights.Ready? = null): Uri {
+        if (data.month == null && insights != null && data.songs.isNotEmpty()) return exportCard(data, insights, font)
         // The AI slides have no share layout of their own; they share the summary card.
         val chapter = if (requested == RecapChapter.PROFILE || requested == RecapChapter.ANALYSIS) RecapChapter.SUMMARY else requested
         val entries: List<RecapEntry> = when (chapter) {
@@ -77,6 +78,44 @@ class RecapShareRepository @Inject constructor(
                     directory.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000L }
                         ?.forEach { it.delete() }
                     val file = File(directory, "recap_${data.year}_${data.month ?: 0}_${chapter.name}_${UUID.randomUUID()}.png")
+                    output = file
+                    file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    currentCoroutineContext().ensureActive()
+                    FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
+                }
+            } catch (failure: Exception) {
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { output?.delete() }
+                throw failure
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private suspend fun exportCard(data: RecapData, insights: RecapInsights.Ready, font: Typeface): Uri {
+        val (cover, avatar) = withContext(Dispatchers.Default) {
+            suspend fun load(url: String?, size: Int): Bitmap? {
+                if (url == null) return null
+                val result = context.imageLoader.execute(ImageRequest.Builder(context).data(url)
+                    .memoryCacheKey(url).diskCacheKey(url).size(size).allowHardware(false).build())
+                if (result is coil3.request.ErrorResult) reportException(result.throwable)
+                return result.image?.toBitmap()
+            }
+            load(data.songs.firstOrNull()?.artwork, 720) to load(data.artists.firstOrNull()?.artwork, 360)
+        }
+        return withContext(Dispatchers.Default) {
+            currentCoroutineContext().ensureActive()
+            val bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+            var output: File? = null
+            try {
+                RecapShareCard(context, Canvas(bitmap), font, cover, avatar).draw(data, insights)
+                currentCoroutineContext().ensureActive()
+                withContext(Dispatchers.IO) {
+                    val directory = File(context.cacheDir, "recap")
+                    check(directory.isDirectory || directory.mkdirs())
+                    directory.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000L }
+                        ?.forEach { it.delete() }
+                    val file = File(directory, "recap_${data.year}_card_${UUID.randomUUID()}.png")
                     output = file
                     file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                     currentCoroutineContext().ensureActive()

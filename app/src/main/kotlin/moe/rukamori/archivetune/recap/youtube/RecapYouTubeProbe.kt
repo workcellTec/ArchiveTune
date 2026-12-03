@@ -67,54 +67,62 @@ class RecapYouTubeProbe @Inject constructor(
     private fun probe(cookie: String, variant: Variant): JSONObject {
         val report = JSONObject().put("client", variant.name)
         val (homeStatus, home) = post(cookie, variant, "browse", JSONObject().put("browseId", "FEmusic_home"))
-        report.put("homeStatus", homeStatus).put("homeBytes", home.length).put("homeHasRecap", home.contains("recap", true))
-        // The web home was already inspected; keep the other clients' home so their layout can be read.
-        if (!variant.web) report.put("home", parse(home))
+        report.put("homeStatus", homeStatus).put("homeBytes", home.length)
+
+        // The Recap lives behind the "Sua Recap" button (FEmusic_listening_review). Start from every review-like
+        // endpoint on the home plus the known page, then follow review-like links found inside the pages (2 levels).
+        val queue = ArrayDeque<Pair<String, String?>>()
+        val seen = linkedSetOf<Pair<String, String?>>()
+        fun enqueue(endpoint: Pair<String, String?>) {
+            if (seen.add(endpoint)) queue.addLast(endpoint)
+        }
+        runCatching { collectReviewEndpoints(JSONObject(home)).forEach(::enqueue) }
+        KnownReviewParams.forEach { enqueue(ReviewId to it) }
 
         val pages = JSONArray()
-        findRecapEndpoints(home).filter { it.first != "FEmusic_home" }.take(MaxPages).forEach { (id, params) ->
+        var depth = 0
+        var level = queue.size
+        while (queue.isNotEmpty() && pages.length() < MaxPages) {
+            if (level == 0) { depth++; level = queue.size; if (depth > 2) break }
+            val (id, params) = queue.removeFirst()
+            level--
             val body = JSONObject().put("browseId", id)
             if (params != null) body.put("params", params)
             val (status, text) = post(cookie, variant, "browse", body)
-            pages.put(JSONObject().put("browseId", id).put("params", params ?: JSONObject.NULL).put("status", status).put("response", parse(text)))
+            val response = parse(text)
+            pages.put(JSONObject().put("browseId", id).put("params", params ?: JSONObject.NULL).put("depth", depth)
+                .put("status", status).put("bytes", text.length).put("response", response))
+            if (response is JSONObject) collectReviewEndpoints(response).forEach(::enqueue)
         }
-        report.put("recapPages", pages)
+        report.put("reviewPages", pages)
 
-        val resolved = JSONArray()
-        ResolveUrls.forEach { url ->
-            val (status, text) = post(cookie, variant, "navigation/resolve_url", JSONObject().put("url", url))
-            resolved.put(JSONObject().put("url", url).put("status", status).put("response", parse(text)))
-        }
-        report.put("resolveUrl", resolved)
-
-        val guesses = JSONArray()
-        GuessIds.forEach { id ->
-            val (status, text) = post(cookie, variant, "browse", JSONObject().put("browseId", id))
-            val entry = JSONObject().put("browseId", id).put("status", status).put("bytes", text.length)
-            if (status in 200..299 && text.length < MaxGuessBytes && text.contains("recap", true)) entry.put("response", parse(text))
-            else entry.put("snippet", text.take(160))
-            guesses.put(entry)
-        }
-        report.put("guesses", guesses)
+        val (status, text) = post(cookie, variant, "navigation/resolve_url", JSONObject().put("url", "https://music.youtube.com/recap"))
+        report.put("resolveUrl", JSONObject().put("status", status).put("response", parse(text)))
         return report
     }
 
-    private fun parse(text: String): Any = try { JSONObject(text) } catch (_: Exception) { text.take(600) }
-
-    private fun findRecapEndpoints(raw: String): List<Pair<String, String?>> {
-        val found = linkedSetOf<Pair<String, String?>>()
-        val endpoint = Regex("\"browseEndpoint\":\\{[^{}]*\\}")
-        val id = Regex("\"browseId\":\"([^\"]+)\"")
-        val params = Regex("\"params\":\"([^\"]+)\"")
-        Regex("recap", RegexOption.IGNORE_CASE).findAll(raw).forEach { hit ->
-            val window = raw.substring((hit.range.first - WindowSize).coerceAtLeast(0), (hit.range.last + WindowSize).coerceAtMost(raw.length))
-            endpoint.findAll(window).forEach { block ->
-                val browseId = id.find(block.value)?.groupValues?.get(1) ?: return@forEach
-                found += browseId to params.find(block.value)?.groupValues?.get(1)
+    private fun collectReviewEndpoints(root: Any): List<Pair<String, String?>> {
+        val found = mutableListOf<Pair<String, String?>>()
+        fun walk(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    node.optJSONObject("browseEndpoint")?.let { endpoint ->
+                        val id = endpoint.optString("browseId")
+                        if (id.isNotEmpty() && id != "FEmusic_home" && (id.contains("review", true) || id.contains("recap", true) ||
+                                endpoint.toString().contains("LISTENING_REVIEW"))) {
+                            found += id to endpoint.optString("params").ifEmpty { null }
+                        }
+                    }
+                    node.keys().forEach { walk(node.opt(it)) }
+                }
+                is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i))
             }
         }
-        return found.toList()
+        walk(root)
+        return found
     }
+
+    private fun parse(text: String): Any = try { JSONObject(text) } catch (_: Exception) { text.take(600) }
 
     /** Never throws: network or HTTP failures are part of what the report must show. */
     private fun post(cookie: String, variant: Variant, endpoint: String, payload: JSONObject): Pair<Int, String> {
@@ -158,7 +166,6 @@ class RecapYouTubeProbe @Inject constructor(
     private companion object {
         const val Origin = "https://music.youtube.com"
         const val ApiKey = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
-        const val MaxGuessBytes = 400_000
         val Variants = listOf(
             Variant("WEB_REMIX", "1.20251201.01.00",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "67", true),
@@ -167,12 +174,8 @@ class RecapYouTubeProbe @Inject constructor(
             Variant("IOS_MUSIC", "7.27.0",
                 "com.google.ios.youtubemusic/7.27.0 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X; pt_BR)", "26", false),
         )
-        val ResolveUrls = listOf(
-            "https://music.youtube.com/recap", "https://music.youtube.com/recap/2026", "https://music.youtube.com/yt-recap",
-            "https://music.youtube.com/wrapped", "https://music.youtube.com/year-in-review",
-        )
-        val GuessIds = listOf("FEmusic_recap", "FEmusic_recaps", "FEmusic_year_in_review", "FEmusic_wrapped", "FEmusic_recap_2026", "FEmusic_yearly_recap")
-        const val MaxPages = 8
-        const val WindowSize = 1500
+        const val ReviewId = "FEmusic_listening_review"
+        val KnownReviewParams = listOf<String?>("ggMFkgECCAM%3D", "ggMFkgECCAM=", null)
+        const val MaxPages = 14
     }
 }

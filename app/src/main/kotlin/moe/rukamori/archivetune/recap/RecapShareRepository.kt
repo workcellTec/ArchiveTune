@@ -93,7 +93,7 @@ class RecapShareRepository @Inject constructor(
     }
 
     private suspend fun exportCard(data: RecapData, insights: RecapInsights.Ready, font: Typeface): Uri {
-        val (cover, avatar) = withContext(Dispatchers.Default) {
+        val (images, backCovers) = withContext(Dispatchers.Default) {
             suspend fun load(url: String?, size: Int): Bitmap? {
                 if (url == null) return null
                 val result = context.imageLoader.execute(ImageRequest.Builder(context).data(url)
@@ -101,14 +101,16 @@ class RecapShareRepository @Inject constructor(
                 if (result is coil3.request.ErrorResult) reportException(result.throwable)
                 return result.image?.toBitmap()
             }
-            load(data.songs.firstOrNull()?.artwork, 720) to load(data.artists.firstOrNull()?.artwork, 360)
+            (load(data.songs.firstOrNull()?.artwork, 720) to load(data.artists.firstOrNull()?.artwork, 360)) to
+                listOf(load(data.songs.getOrNull(1)?.artwork, 480), load(data.songs.getOrNull(2)?.artwork, 480))
         }
+        val (cover, avatar) = images
         return withContext(Dispatchers.Default) {
             currentCoroutineContext().ensureActive()
             val bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
             var output: File? = null
             try {
-                RecapShareCard(context, Canvas(bitmap), font, cover, avatar).draw(data, insights)
+                RecapShareCard(context, Canvas(bitmap), font, cover, avatar, backCovers).draw(data, insights)
                 currentCoroutineContext().ensureActive()
                 withContext(Dispatchers.IO) {
                     val directory = File(context.cacheDir, "recap")

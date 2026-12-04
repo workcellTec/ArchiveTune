@@ -38,6 +38,8 @@ internal class RecapShareCard(
     private val font: Typeface,
     private val cover: Bitmap?,
     private val avatar: Bitmap?,
+    /** Covers of the 2nd and 3rd most played songs, in that order (null entries when missing). */
+    private val backCovers: List<Bitmap?> = emptyList(),
 ) {
     private val text = RecapText(context)
     private val bold = Typeface.create(font, Typeface.BOLD)
@@ -149,13 +151,42 @@ internal class RecapShareCard(
     private fun stage(data: RecapData, primary: Int, accent: Int) {
         val main = RectF(312f, 168f, 312f + 456f, 168f + 590f)
         // Back cards: tinted glass fanned out behind the main card.
-        fun back(rect: RectF, degrees: Float, color: Int) {
+        // [song] is the 2nd/3rd most played song; its cover peeks out of the card and its title sits on the visible part.
+        fun back(rect: RectF, degrees: Float, color: Int, rank: Int, leftSide: Boolean) {
+            val song = data.songs.getOrNull(rank - 1)
             canvas.withRotation(degrees, rect.centerX(), rect.centerY()) {
                 paint.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
                     tone(color, 0.6f, 0.85f, 0x80), tone(color, 0.6f, 0.4f, 0x40), Shader.TileMode.CLAMP)
                 paint.style = Paint.Style.FILL
                 drawRoundRect(rect, 78f, 78f, paint)
                 paint.shader = null
+                if (song != null) {
+                    val image = RectF(rect.left + 42f, rect.top + 42f, rect.right - 42f, rect.top + 42f + 372f)
+                    drawBitmapRounded(backCovers.getOrNull(rank - 2), image, 48f)
+                    // Darkens the lower part of the cover so the title stays readable.
+                    val shape = Path().apply { addRoundRect(image, 48f, 48f, Path.Direction.CW) }
+                    withClip(shape) {
+                        paint.shader = LinearGradient(0f, image.top + 120f, 0f, image.bottom, 0x00000000, 0xB3000000.toInt(), Shader.TileMode.CLAMP)
+                        drawRect(image, paint)
+                        paint.shader = null
+                    }
+                    val textWidth = 128
+                    val left = if (leftSide) image.left + 14f else image.right - 14f - textWidth
+                    val title = layout(song.title, 26f, textWidth, bold, Color.WHITE, 2)
+                    withSave {
+                        translate(left, image.bottom - 58f - title.height)
+                        title.draw(this)
+                    }
+                    // Rank badge on the visible corner of the cover.
+                    val centerX = if (leftSide) image.left + 44f else image.right - 44f
+                    paint.color = 0xCCFFFFFF.toInt()
+                    drawCircle(centerX, image.top + 44f, 28f, paint)
+                    val number = layout(rank.toString(), 34f, 56, bold, 0xFF202020.toInt(), 1)
+                    withSave {
+                        translate(centerX - 28f + (56f - number.getLineWidth(0)) / 2f, image.top + 44f - number.height / 2f)
+                        number.draw(this)
+                    }
+                }
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 3f
                 paint.color = 0x40FFFFFF
@@ -163,8 +194,8 @@ internal class RecapShareCard(
                 paint.style = Paint.Style.FILL
             }
         }
-        back(RectF(main.left - 138f, main.top + 12f, main.right - 138f, main.bottom - 18f), -12f, accent)
-        back(RectF(main.left + 138f, main.top + 12f, main.right + 138f, main.bottom - 18f), 11f, primary)
+        back(RectF(main.left - 190f, main.top + 12f, main.right - 190f, main.bottom - 18f), -12f, accent, 2, leftSide = true)
+        back(RectF(main.left + 190f, main.top + 12f, main.right + 190f, main.bottom - 18f), 11f, primary, 3, leftSide = false)
 
         paint.color = 0x55000000
         canvas.drawRoundRect(RectF(main.left + 6f, main.top + 30f, main.right - 6f, main.bottom + 30f), 78f, 78f, paint)

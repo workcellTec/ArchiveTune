@@ -107,7 +107,21 @@ class RecapInsightsUseCase @Inject constructor(
         )
     }
 
+    /** Models sometimes answer in plain text instead of JSON; one more try is enough to get a valid answer. */
     private suspend fun askAi(
+        config: moe.rukamori.archivetune.ai.AiServiceConfig,
+        year: Int,
+        songs: List<RecapInsightSongRow>,
+        avoid: List<String> = emptyList(),
+    ): RecapInsights.Ready = try {
+        askAiOnce(config, year, songs, avoid)
+    } catch (invalid: org.json.JSONException) {
+        askAiOnce(config, year, songs, avoid)
+    } catch (invalid: IllegalArgumentException) {
+        askAiOnce(config, year, songs, avoid)
+    }
+
+    private suspend fun askAiOnce(
         config: moe.rukamori.archivetune.ai.AiServiceConfig,
         year: Int,
         songs: List<RecapInsightSongRow>,
@@ -139,9 +153,13 @@ class RecapInsightsUseCase @Inject constructor(
             """.trimIndent(),
             userPrompt = payload.toString(),
             temperature = if (avoid.isEmpty()) 0.7 else 1.0,
-            maxTokens = 700,
+            maxTokens = 2000,
+            jsonOutput = true,
         )
-        val json = JSONObject(answer.substringAfter('{').substringBeforeLast('}').let { "{$it}" })
+        val start = answer.indexOf('{')
+        val end = answer.lastIndexOf('}')
+        if (start < 0 || end <= start) throw org.json.JSONException("resposta da IA sem JSON")
+        val json = JSONObject(answer.substring(start, end + 1))
         val profile = json.optString("profile").trim()
         val analysis = json.optString("analysis").trim()
         require(profile.isNotEmpty() && analysis.isNotEmpty()) { "resposta da IA sem texto válido" }
@@ -174,7 +192,7 @@ class RecapInsightsUseCase @Inject constructor(
 
     private companion object {
         const val TopSongCount = 10
-        const val AiTimeoutMs = 45_000L
+        const val AiTimeoutMs = 60_000L
         /** Other music services must never show up in the text, whatever the model writes. */
         val BlockedNames = Regex("spotify|deezer|apple\\s*music|youtube|you\\s*tube|tidal|soundcloud|amazon|napster|itunes|shazam|last\\.?fm", RegexOption.IGNORE_CASE)
     }

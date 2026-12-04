@@ -171,6 +171,7 @@ object AiTextService {
         userPrompt: String,
         temperature: Double = 0.2,
         maxTokens: Int = 4096,
+        jsonOutput: Boolean = false,
     ): String {
         if (!config.canCallApi) throw AiServiceException("AI provider is not configured")
         val model = config.model.ifBlank { defaultModelFor(config.provider) }
@@ -223,6 +224,7 @@ object AiTextService {
                     userPrompt = userPrompt,
                     temperature = temperature,
                     maxTokens = maxTokens,
+                    jsonOutput = jsonOutput,
                 )
             }
 
@@ -327,6 +329,7 @@ object AiTextService {
         userPrompt: String,
         temperature: Double,
         maxTokens: Int,
+        jsonOutput: Boolean,
     ): String {
         val endpoint = "$GeminiBaseEndpoint/models/${model.trim()}:generateContent?key=${apiKey.trim()}"
         val body =
@@ -345,7 +348,8 @@ object AiTextService {
                     "generationConfig",
                     JSONObject()
                         .put("temperature", temperature)
-                        .put("maxOutputTokens", maxTokens),
+                        .put("maxOutputTokens", maxTokens)
+                        .apply { if (jsonOutput) put("responseMimeType", "application/json") },
                 ).toString()
         val response =
             client.post(endpoint) {

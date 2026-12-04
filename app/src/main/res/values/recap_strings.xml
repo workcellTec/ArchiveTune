@@ -104,10 +104,10 @@
     <string name="recap_sync_failed">Could not sync. Check your connection and the Google Drive backup account.</string>
     <string name="recap_sync_unavailable">Not available in this version of the app.</string>
     <string name="recap_ai_failed">The AI did not answer (%1$s). A local text was used and will be retried next time.</string>
-    <string name="recap_choices_button">Generate 3 new texts</string>
-    <string name="recap_choices_title">Pick your text</string>
-    <string name="recap_choices_hint">Tap one to keep it. It replaces the current text and stays fixed.</string>
-    <string name="recap_choices_loading">Writing 3 options…</string>
-    <string name="recap_choices_error">The AI did not answer. Try again.</string>
-    <string name="recap_choices_cancel">Cancel</string>
+    <string name="recap_regen_button">New text</string>
+    <string name="recap_regen_loading">Writing…</string>
+    <string name="recap_regen_keep">Keep this one</string>
+    <string name="recap_regen_previous">Previous text</string>
+    <string name="recap_regen_next">Next text</string>
+    <string name="recap_regen_error">The AI did not answer. Try again.</string>
 </resources>

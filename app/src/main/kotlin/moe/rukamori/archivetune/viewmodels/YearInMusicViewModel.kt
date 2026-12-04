@@ -37,7 +37,7 @@ import moe.rukamori.archivetune.recap.RecapChapter
 import moe.rukamori.archivetune.recap.sync.RecapSyncCoordinator
 import moe.rukamori.archivetune.recap.RecapData
 import moe.rukamori.archivetune.recap.RecapEntry
-import moe.rukamori.archivetune.recap.RecapChoices
+import moe.rukamori.archivetune.recap.RecapDraft
 import moe.rukamori.archivetune.recap.RecapInsights
 import moe.rukamori.archivetune.recap.RecapInsightsUseCase
 import moe.rukamori.archivetune.recap.RecapEntryKind
@@ -99,7 +99,7 @@ class YearInMusicViewModel @Inject constructor(
     private var shareRequest = 0L
     private var soundtrackJob: Job? = null
     private var insightsJob: Job? = null
-    private var choicesJob: Job? = null
+    private var draftJob: Job? = null
 
     init {
         reload()
@@ -203,7 +203,7 @@ class YearInMusicViewModel @Inject constructor(
         cancelShare()
         soundtrackJob?.cancel()
         insightsJob?.cancel()
-        choicesJob?.cancel()
+        draftJob?.cancel()
         actions.releaseMute()
         actionJob?.cancel()
         monthJob?.cancel()
@@ -214,7 +214,7 @@ class YearInMusicViewModel @Inject constructor(
         savedState["recap_chapter"] = RecapChapter.INTRO.name
         state.value = YearInMusicUiState.Loading(state.value.selection.copy(year = year, story = false, month = null,
             chapter = RecapChapter.INTRO, yearPickerOpen = false, sharing = false,
-            soundtrackStarting = false, soundtrackFailed = false, insights = RecapInsights.Idle, choices = RecapChoices.Closed))
+            soundtrackStarting = false, soundtrackFailed = false, insights = RecapInsights.Idle, draft = null))
         reload()
     }
 
@@ -260,40 +260,50 @@ class YearInMusicViewModel @Inject constructor(
         }
     }
 
-    /** Asks the AI for three different texts and opens the picker; nothing is saved until one is chosen. */
-    fun openChoices() {
+    /** Writes one more text with the AI and shows it; nothing is saved until [keepDraft]. */
+    fun regenerateInsight() {
         val selection = state.value.selection
-        if (selection.month != null || selection.choices !is RecapChoices.Closed) return
+        val saved = selection.insights as? RecapInsights.Ready ?: return
+        if (selection.month != null || selection.draft?.loading == true) return
         val year = selection.year
-        updateSelection { it.copy(choices = RecapChoices.Loading) }
-        choicesJob = viewModelScope.launch {
-            val options = try {
-                insightsUseCase.candidates(year)
+        val history = selection.draft?.history ?: ImmutableList.of(saved)
+        val index = selection.draft?.index ?: 0
+        updateSelection { it.copy(draft = RecapDraft(history, index, loading = true)) }
+        draftJob = viewModelScope.launch {
+            val text = try {
+                insightsUseCase.fresh(year, history.map { it.profile })
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 reportException(failure)
-                emptyList()
+                null
             }
             if (state.value.selection.year != year) return@launch
-            if (options.isEmpty()) updateSelection { it.copy(choices = RecapChoices.Closed, actionMessage = R.string.recap_choices_error) }
-            else updateSelection { it.copy(choices = RecapChoices.Open(ImmutableList.copyOf(options))) }
+            if (text == null) {
+                updateSelection { it.copy(draft = RecapDraft(history, index, loading = false), actionMessage = R.string.recap_regen_error) }
+            } else {
+                val all = ImmutableList.builder<RecapInsights.Ready>().addAll(history).add(text).build()
+                updateSelection { it.copy(draft = RecapDraft(all, all.lastIndex, loading = false)) }
+            }
         }
     }
 
-    fun closeChoices() {
-        choicesJob?.cancel()
-        updateSelection { it.copy(choices = RecapChoices.Closed) }
+    /** Moves through the texts already tried; [step] is -1 for the previous one and 1 for the next. */
+    fun moveDraft(step: Int) = updateSelection { selection ->
+        val draft = selection.draft ?: return@updateSelection selection
+        if (draft.loading) return@updateSelection selection
+        selection.copy(draft = draft.copy(index = (draft.index + step).coerceIn(0, draft.history.lastIndex)))
     }
 
-    /** Saves the picked text as the one of the year; it replaces the previous one for good. */
-    fun chooseInsight(index: Int) {
-        val open = state.value.selection.choices as? RecapChoices.Open ?: return
-        val pick = open.options.getOrNull(index) ?: return
+    /** Saves the text on screen as the one of the year; it replaces the previous one for good. */
+    fun keepDraft() {
+        val draft = state.value.selection.draft ?: return
+        if (draft.loading) return
+        val pick = draft.current
         val year = state.value.selection.year
-        choicesJob = viewModelScope.launch {
-            insightsUseCase.choose(year, pick)
-            if (state.value.selection.year == year) updateSelection { it.copy(insights = pick, choices = RecapChoices.Closed) }
+        draftJob = viewModelScope.launch {
+            if (pick.generatedByAi) insightsUseCase.choose(year, pick)
+            if (state.value.selection.year == year) updateSelection { it.copy(insights = pick, draft = null) }
         }
     }
 

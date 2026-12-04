@@ -11,6 +11,8 @@ import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,7 +49,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +74,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -85,9 +88,12 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -97,10 +103,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -108,7 +119,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -116,8 +126,8 @@ import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.DisableAnimationsKey
 import moe.rukamori.archivetune.recap.RecapChapter
 import moe.rukamori.archivetune.recap.RecapData
+import moe.rukamori.archivetune.recap.RecapDraft
 import moe.rukamori.archivetune.recap.RecapEntry
-import moe.rukamori.archivetune.recap.RecapChoices
 import moe.rukamori.archivetune.recap.RecapInsights
 import moe.rukamori.archivetune.recap.RecapSelection
 import moe.rukamori.archivetune.recap.RecapText
@@ -173,7 +183,7 @@ internal fun RecapStories(
         RecapChapter.PROFILE -> 12_000L
         else -> 8_000L
     }
-    val running = resumed && !pressing && !selection.sharing && !shareChooserOpen && selection.choices is RecapChoices.Closed &&
+    val running = resumed && !pressing && !selection.sharing && !shareChooserOpen && selection.draft == null &&
         !touchExploration && !scroll.isScrollInProgress
     val disableAnimations by rememberPreference(DisableAnimationsKey, false)
     val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
@@ -282,7 +292,6 @@ internal fun RecapStories(
                     RecapScene(data, chapter, text, scroll, motion, selection, callbacks, onNext = { move.value(1) })
                 }
             }
-            RecapChoicesDialog(selection.choices, callbacks)
             val soundtrackError = selection.soundtrackFailed || selection.playback.failed ||
                 (!selection.soundtrackStarting && !selection.playback.recapQueue)
             if (soundtrackError) {
@@ -444,7 +453,7 @@ private fun RecapScene(
             RecapChapter.TIME -> TimeScene(data, text, motion, minHeight, scroll)
             RecapChapter.TRACK -> data.songs.firstOrNull()?.let { TrackScene(it, text, motion, callbacks.play, minHeight, scroll) }
             RecapChapter.ARTISTS -> ArtistsScene(data.artists.take(5), text, motion)
-            RecapChapter.PROFILE -> ProfileScene(selection.insights, motion, minHeight, scroll, callbacks.openChoices)
+            RecapChapter.PROFILE -> ProfileScene(selection.insights, selection.draft, motion, minHeight, scroll, callbacks)
             else -> SummaryScene(data, selection.sharing, text, motion, callbacks, minHeight, scroll)
         }
     }
@@ -587,7 +596,15 @@ private fun ArtistsScene(artists: List<RecapEntry>, text: RecapText, motion: () 
 }
 
 @Composable
-private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight: Dp, scroll: ScrollState, onPickAnother: () -> Unit) {
+private fun ProfileScene(
+    saved: RecapInsights,
+    draft: RecapDraft?,
+    motion: () -> Long,
+    minHeight: Dp,
+    scroll: ScrollState,
+    callbacks: RecapCallbacks,
+) {
+    val insights: RecapInsights = draft?.current ?: saved
     Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -599,9 +616,9 @@ private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight:
             }
             when (insights) {
                 is RecapInsights.Ready -> {
-                    Text(insights.profile, Modifier.storyEntrance(motion, delay = 240, blur = 18f).semantics { heading() },
+                    DustSwapText(insights.profile, Modifier.storyEntrance(motion, delay = 240, blur = 18f).semantics { heading() },
                         style = TextStyle(fontSize = 25.sp, lineHeight = 33.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
-                    Text(insights.analysis, Modifier.storyEntrance(motion, delay = 520),
+                    DustSwapText(insights.analysis, Modifier.storyEntrance(motion, delay = 520),
                         style = MaterialTheme.typography.bodyLarge, color = Color(0xFFEDE6C2))
                 }
                 else -> Text(stringResource(R.string.recap_ai_loading), Modifier.storyEntrance(motion, delay = 240),
@@ -635,43 +652,106 @@ private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight:
                 else insights.failureReason?.let { stringResource(R.string.recap_ai_failed, it) } ?: stringResource(R.string.recap_local_disclaimer),
                 Modifier.padding(start = 4.dp, top = 4.dp).storyEntrance(motion, delay = 1200),
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFE6E0C0))
-            TextButton(onPickAnother, Modifier.storyEntrance(motion, delay = 1300)) {
-                Text(stringResource(R.string.recap_choices_button), color = GoldLight, fontWeight = FontWeight.SemiBold)
+            val loading = draft?.loading == true
+            Column(Modifier.padding(top = 8.dp).storyEntrance(motion, delay = 1300), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassButton(R.drawable.arrow_back, stringResource(R.string.recap_regen_previous), { callbacks.moveDraft(-1) }, 44.dp,
+                        Color.White, enabled = draft != null && draft.index > 0 && !loading)
+                    Row(Modifier.height(44.dp).glass(CircleShape)
+                        .clickable(enabled = !loading, role = Role.Button, onClick = callbacks.regenerate)
+                        .padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Icon(painterResource(R.drawable.auto_awesome), null, Modifier.size(18.dp), tint = Color.White)
+                        Text(stringResource(if (loading) R.string.recap_regen_loading else R.string.recap_regen_button),
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                    GlassButton(R.drawable.arrow_forward, stringResource(R.string.recap_regen_next), { callbacks.moveDraft(1) }, 44.dp,
+                        Color.White, enabled = draft != null && draft.index < draft.history.lastIndex && !loading)
+                }
+                if (draft != null) Row(Modifier.height(44.dp).glass(CircleShape)
+                    .clickable(enabled = !loading, role = Role.Button, onClick = callbacks.keepDraft)
+                    .padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.check), null, Modifier.size(18.dp), tint = GoldLight)
+                    Text(stringResource(R.string.recap_regen_keep), style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold, color = GoldLight)
+                }
             }
         }
     }
 }
 
+/**
+ * Text that, when [text] changes, turns to dust: every glyph breaks off, left to right, and drifts away
+ * (like a snap of the fingers) while the new text fades in.
+ */
 @Composable
-private fun RecapChoicesDialog(choices: RecapChoices, callbacks: RecapCallbacks) {
-    if (choices is RecapChoices.Closed) return
-    AlertDialog(
-        onDismissRequest = callbacks.closeChoices,
-        title = { Text(stringResource(R.string.recap_choices_title)) },
-        text = {
-            if (choices is RecapChoices.Open) {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.recap_choices_hint), style = MaterialTheme.typography.bodySmall)
-                    choices.options.forEachIndexed { position, option ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { callbacks.chooseInsight(position) }.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(option.profile, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text(option.analysis, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                    Text(stringResource(R.string.recap_choices_loading))
-                }
+private fun DustSwapText(text: String, modifier: Modifier, style: TextStyle, color: Color) {
+    val measurer = rememberTextMeasurer()
+    val textStyle = remember(style, color) { style.merge(TextStyle(color = color)) }
+    var width by remember { mutableIntStateOf(0) }
+    var current by remember { mutableStateOf(text) }
+    var leaving by remember { mutableStateOf<String?>(null) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(text) {
+        if (text == current) return@LaunchedEffect
+        leaving = current
+        current = text
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(DustMs, easing = LinearEasing))
+        leaving = null
+    }
+    val outgoing = remember(leaving, width, textStyle) {
+        leaving?.takeIf { width > 0 }?.let { measurer.measure(AnnotatedString(it), textStyle, constraints = Constraints(maxWidth = width)) }
+    }
+    val glyphs = remember(textStyle) { HashMap<Char, TextLayoutResult>() }
+    Box(modifier.fillMaxWidth().onSizeChanged { width = it.width }.drawWithContent {
+        drawContent()
+        val layout = outgoing ?: return@drawWithContent
+        val t = progress.value
+        val unit = density
+        val source = layout.layoutInput.text.text
+        for (index in source.indices) {
+            val char = source[index]
+            if (char.isWhitespace()) continue
+            val box = layout.getBoundingBox(index)
+            val glyph = glyphs.getOrPut(char) { measurer.measure(char.toString(), textStyle) }
+            val a = dustSeed(index, 1)
+            val b = dustSeed(index, 2)
+            val c = dustSeed(index, 3)
+            val local = ((t - (box.left / layout.size.width.coerceAtLeast(1)) * 0.45f - a * 0.12f) / 0.43f).coerceIn(0f, 1f)
+            if (local <= 0f) {
+                drawText(glyph, topLeft = box.topLeft)
+                continue
             }
-        },
-        confirmButton = { TextButton(callbacks.closeChoices) { Text(stringResource(R.string.recap_choices_cancel)) } },
-    )
+            val dx = local * (70f + 110f * b) * unit
+            val dy = (local * (c - 0.5f) * 70f - local * local * 45f) * unit
+            val alpha = (1f - local).let { it * it }
+            val size = 1f - 0.5f * local
+            withTransform({
+                translate(dx, dy)
+                rotate((c - 0.5f) * 110f * local, box.center)
+                scale(size, size, box.center)
+            }) { drawText(glyph, topLeft = box.topLeft, alpha = alpha) }
+            for (speck in 0 until 2) {
+                val s = dustSeed(index, 10 + speck)
+                drawCircle(color.copy(alpha = alpha * 0.8f), radius = (1f + 1.4f * s) * unit,
+                    center = box.center + Offset(dx * (1.15f + 0.6f * s), dy * (0.8f + 0.9f * b) - 10f * unit * local * s))
+            }
+        }
+    }) {
+        Text(current, Modifier.graphicsLayer { alpha = if (leaving == null) 1f else ((progress.value - 0.4f) / 0.5f).coerceIn(0f, 1f) },
+            style = textStyle)
+    }
 }
+
+/** Stable pseudo random number in 0..1 for glyph [index], so the dust looks the same on every frame. */
+private fun dustSeed(index: Int, salt: Int): Float {
+    var h = index * 374761393 + salt * 668265263
+    h = (h xor (h ushr 13)) * 1274126177
+    return ((h xor (h ushr 16)) and 0xFFFF) / 65535f
+}
+
+private const val DustMs = 1300
 
 @Composable
 private fun SummaryScene(

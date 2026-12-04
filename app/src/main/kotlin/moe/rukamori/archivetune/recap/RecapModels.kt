@@ -73,18 +73,16 @@ data class RecapSelection(
     val soundtrackStarting: Boolean = false,
     val soundtrackFailed: Boolean = false,
     val insights: RecapInsights = RecapInsights.Idle,
-    val choices: RecapChoices = RecapChoices.Closed,
+    val draft: RecapDraft? = null,
 )
 
 @Immutable
 data class RecapMood(val label: String, val percent: Int)
 
-/** The "pick one of three texts" dialog of the profile slide. */
+/** Texts tried on the profile slide; [history] keeps all of them, [index] is the one on screen. Not saved until kept. */
 @Immutable
-sealed interface RecapChoices {
-    data object Closed : RecapChoices
-    data object Loading : RecapChoices
-    data class Open(val options: ImmutableList<RecapInsights.Ready>) : RecapChoices
+data class RecapDraft(val history: ImmutableList<RecapInsights.Ready>, val index: Int, val loading: Boolean) {
+    val current: RecapInsights.Ready get() = history[index]
 }
 
 @Immutable

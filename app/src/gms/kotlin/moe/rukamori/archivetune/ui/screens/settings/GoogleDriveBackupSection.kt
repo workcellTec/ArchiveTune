@@ -152,7 +152,7 @@ private fun GoogleDriveBackupContent(
             item {
                 PreferenceEntry(
                     title = { Text(stringResource(state.failure.messageRes), color = MaterialTheme.colorScheme.error) },
-                    description = stringResource(R.string.retry),
+                    description = listOfNotNull(state.detail, stringResource(R.string.retry)).joinToString("\n"),
                     onClick = actions.refresh,
                     isEnabled = canAct,
                 )

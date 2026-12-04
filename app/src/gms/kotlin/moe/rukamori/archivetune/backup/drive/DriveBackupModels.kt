@@ -48,7 +48,7 @@ enum class DriveBackupFailure(@param:StringRes val messageRes: Int) {
     UNKNOWN(R.string.drive_backup_failed),
 }
 
-class DriveBackupException(val failure: DriveBackupFailure) : IOException(failure.name)
+class DriveBackupException(val failure: DriveBackupFailure, val detail: String? = null) : IOException(failure.name + (detail?.let { ": $it" } ?: ""))
 
 @Immutable
 data class DriveBackupUiData(
@@ -68,5 +68,5 @@ sealed interface DriveBackupScreenState {
     data object Loading : DriveBackupScreenState
     data object Empty : DriveBackupScreenState
     @Immutable data class Success(val data: DriveBackupUiData) : DriveBackupScreenState
-    @Immutable data class Error(val failure: DriveBackupFailure, val data: DriveBackupUiData) : DriveBackupScreenState
+    @Immutable data class Error(val failure: DriveBackupFailure, val data: DriveBackupUiData, val detail: String? = null) : DriveBackupScreenState
 }

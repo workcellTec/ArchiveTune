@@ -58,6 +58,7 @@ class DriveBackupViewModel @Inject constructor(
         val statusRes: Int? = null,
         val progress: Int? = null,
         val failure: DriveBackupFailure? = null,
+        val failureDetail: String? = null,
         val showFrequencyPicker: Boolean = false,
         val ignoredFailureBefore: Long = 0,
     )
@@ -94,7 +95,7 @@ class DriveBackupViewModel @Inject constructor(
         )
         val failure = interaction.failure ?: workFailure
         when {
-            failure != null -> DriveBackupScreenState.Error(failure, data)
+            failure != null -> DriveBackupScreenState.Error(failure, data, interaction.failureDetail.takeIf { interaction.failure != null })
             settings.account == null && !data.busy -> DriveBackupScreenState.Empty
             else -> DriveBackupScreenState.Success(data)
         }
@@ -123,7 +124,12 @@ class DriveBackupViewModel @Inject constructor(
 
     fun onAccountResult(resultCode: Int, intent: Intent?) {
         savedStateHandle[PICKING_ACCOUNT] = false
-        if (resultCode != Activity.RESULT_OK) return
+        if (resultCode != Activity.RESULT_OK) {
+            if (resultCode != Activity.RESULT_CANCELED) {
+                interaction.update { it.copy(failure = DriveBackupFailure.AUTHORIZATION, failureDetail = "seletor de conta: resultado $resultCode") }
+            }
+            return
+        }
         val account = intent?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.takeIf(String::isNotBlank)
         val type = intent?.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)
         if (account == null || type != "com.google") {
@@ -145,7 +151,12 @@ class DriveBackupViewModel @Inject constructor(
 
     fun onAuthorizationResult(resultCode: Int, intent: Intent?) {
         val account = savedStateHandle.remove<String>(PENDING_ACCOUNT) ?: return
-        if (resultCode != Activity.RESULT_OK) return
+        if (resultCode != Activity.RESULT_OK) {
+            interaction.update {
+                it.copy(failure = DriveBackupFailure.AUTHORIZATION, failureDetail = "permissão do Drive não concedida (resultado $resultCode)")
+            }
+            return
+        }
         runAction { useCases.connect(account, useCases.authorizationResult(intent)) }
     }
 
@@ -208,7 +219,7 @@ class DriveBackupViewModel @Inject constructor(
     private fun runAction(statusRes: Int? = null, action: suspend () -> Unit) {
         if (actionJob?.isActive == true) return
         interaction.update {
-            it.copy(busy = true, statusRes = statusRes, progress = null, failure = null, ignoredFailureBefore = System.currentTimeMillis())
+            it.copy(busy = true, statusRes = statusRes, progress = null, failure = null, failureDetail = null, ignoredFailureBefore = System.currentTimeMillis())
         }
         actionJob = viewModelScope.launch {
             try {
@@ -219,8 +230,10 @@ class DriveBackupViewModel @Inject constructor(
                 reportException(exception)
                 savedStateHandle[PICKING_ACCOUNT] = false
                 savedStateHandle.remove<String>(PENDING_ACCOUNT)
-                val failure = (exception as? DriveBackupException)?.failure ?: DriveBackupFailure.UNKNOWN
-                interaction.update { it.copy(failure = failure) }
+                val known = exception as? DriveBackupException
+                val failure = known?.failure ?: DriveBackupFailure.UNKNOWN
+                val detail = known?.detail ?: exception.toString().take(200)
+                interaction.update { it.copy(failure = failure, failureDetail = detail) }
             } finally {
                 interaction.update { it.copy(busy = false, statusRes = null, progress = null) }
             }

@@ -53,6 +53,7 @@ class DriveAuthorizationRepository @Inject constructor(@ApplicationContext priva
         } catch (exception: ApiException) {
             throw DriveBackupException(
                 if (exception.statusCode == 10) DriveBackupFailure.CONFIGURATION else DriveBackupFailure.AUTHORIZATION,
+                "${exception.statusCode} ${exception.status.statusMessage ?: exception.message.orEmpty()}",
             )
         }
     }
@@ -62,6 +63,7 @@ class DriveAuthorizationRepository @Inject constructor(@ApplicationContext priva
     } catch (exception: ApiException) {
         throw DriveBackupException(
             if (exception.statusCode == 10) DriveBackupFailure.CONFIGURATION else DriveBackupFailure.AUTHORIZATION,
+            "${exception.statusCode} ${exception.status.statusMessage ?: exception.message.orEmpty()}",
         )
     }
 

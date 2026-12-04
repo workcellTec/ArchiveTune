@@ -105,8 +105,4 @@
     <string name="recap_sync_not_linked">Conecte uma conta Google no backup do Google Drive primeiro.</string>
     <string name="recap_sync_failed">Não foi possível sincronizar. Verifique a conexão e a conta do backup do Google Drive.</string>
     <string name="recap_sync_unavailable">Indisponível nesta versão do app.</string>
-    <string name="recap_probe_title">Ler o Recap do YouTube Music (teste)</string>
-    <string name="recap_probe_desc">Salva o que o YouTube Music mostra no Recap dele, para usar sem precisar de arquivo</string>
-    <string name="recap_probe_running">Lendo o Recap do YouTube Music…</string>
-    <string name="recap_probe_failed">Não deu para ler o Recap do YouTube Music. Veja se você está logado.</string>
 </resources>

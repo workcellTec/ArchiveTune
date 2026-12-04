@@ -103,8 +103,4 @@
     <string name="recap_sync_not_linked">Link a Google account in Google Drive backup first.</string>
     <string name="recap_sync_failed">Could not sync. Check your connection and the Google Drive backup account.</string>
     <string name="recap_sync_unavailable">Not available in this version of the app.</string>
-    <string name="recap_probe_title">Read the YouTube Music Recap (test)</string>
-    <string name="recap_probe_desc">Saves what YouTube Music shows in its Recap, so it can be used without a file</string>
-    <string name="recap_probe_running">Reading the YouTube Music Recap…</string>
-    <string name="recap_probe_failed">Could not read the YouTube Music Recap. Check that you are logged in.</string>
 </resources>

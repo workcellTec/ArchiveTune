@@ -48,6 +48,28 @@ class RecapInsightsUseCase @Inject constructor(
         result
     }
 
+    /** Three different AI texts for [year] to pick from; nothing is saved until [choose]. Empty when the AI is unavailable or fails. */
+    internal suspend fun candidates(year: Int): List<RecapInsights.Ready> {
+        val songs = loadSongs(year)
+        if (songs.isEmpty()) return emptyList()
+        val config = runCatching { settings.currentSettings() }.getOrNull() ?: return emptyList()
+        if (config.validationStatus == AiApiValidationStatus.FAILED) return emptyList()
+        val service = config.toServiceConfig()
+        if (!service.canCallApi) return emptyList()
+        return try {
+            withTimeout(AiTimeoutMs) { askAi(service, year, songs, CandidateCount) }
+        } catch (cancelled: CancellationException) {
+            if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
+            emptyList()
+        } catch (failure: Exception) {
+            reportException(failure)
+            emptyList()
+        }
+    }
+
+    /** Replaces the saved text of [year] by the one the person picked. */
+    internal suspend fun choose(year: Int, insights: RecapInsights.Ready) = store.lock.withLock { store.save(year, insights) }
+
     private suspend fun generate(year: Int): RecapInsights.Ready? {
         val songs = loadSongs(year)
         if (songs.isEmpty()) return null
@@ -59,7 +81,7 @@ class RecapInsightsUseCase @Inject constructor(
             val service = config.toServiceConfig()
             if (service.canCallApi) {
                 try {
-                    return withTimeout(AiTimeoutMs) { askAi(service, year, songs) }
+                    return withTimeout(AiTimeoutMs) { askAi(service, year, songs, 1).first() }
                 } catch (cancelled: CancellationException) {
                     if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
                     reason = "sem resposta em ${AiTimeoutMs / 1000}s (${service.model.ifBlank { service.provider.name }})"
@@ -86,7 +108,8 @@ class RecapInsightsUseCase @Inject constructor(
         config: moe.rukamori.archivetune.ai.AiServiceConfig,
         year: Int,
         songs: List<RecapInsightSongRow>,
-    ): RecapInsights.Ready {
+        count: Int,
+    ): List<RecapInsights.Ready> {
         val language = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH).ifBlank { "English" }
         val payload = JSONObject().put("year", year).put(
             "topSongs",
@@ -102,8 +125,10 @@ class RecapInsightsUseCase @Inject constructor(
                 You are a witty friend roasting one listener's "year in music" using only their most played songs.
                 Tone: light, funny and affectionately sarcastic, like a stand-up comedian who likes the person. Teasing is about habits (repeats, obsessions, taste swings), never about the person's body, identity, health or beliefs. Never cruel.
                 Write every text value in $language, in natural everyday spoken style with slang that fits $language. Never leave English words in a non-English answer.
-                Return JSON only, with this shape:
-                {"profile":"...","analysis":"...","moods":[{"label":"...","percent":0}]}
+                Never mention any music or streaming service, app, platform or company (such as Spotify, Apple Music, Deezer, YouTube, Tidal, Amazon or this app itself). The only names allowed are the artists and songs given.
+                Return JSON only, with exactly $count option(s), each with a different joke angle, in this shape:
+                {"options":[{"profile":"...","analysis":"...","moods":[{"label":"...","percent":0}]}]}
+                Each option has these fields:
                 - "profile": two or three short sentences with one clear joke or sarcastic punchline that uses the real top song titles or artists and the play counts. Do not start with a generic comparison.
                 - "analysis": two or three short sentences, funny and sarcastic, about the mood, era and style of the songs and about how much they were repeated.
                 - "moods": exactly four entries with short funny labels, percent values between 0 and 100 describing how much each mood (for example energy, nostalgia, melancholy, joy) shows in the songs.
@@ -111,20 +136,26 @@ class RecapInsightsUseCase @Inject constructor(
             """.trimIndent(),
             userPrompt = payload.toString(),
             temperature = 0.7,
-            maxTokens = 700,
+            maxTokens = 700 * count,
         )
         val json = JSONObject(answer.substringAfter('{').substringBeforeLast('}').let { "{$it}" })
-        val profile = json.getString("profile").trim()
-        val analysis = json.getString("analysis").trim()
-        require(profile.isNotEmpty() && analysis.isNotEmpty())
-        val moods = json.optJSONArray("moods")?.let { array ->
-            (0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val label = item.optString("label").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                RecapMood(label, item.optInt("percent", 0).coerceIn(0, 100))
-            }.take(4)
-        }.orEmpty()
-        return RecapInsights.Ready(profile, analysis, ImmutableList.copyOf(moods), generatedByAi = true)
+        val options = json.optJSONArray("options")
+        val items = if (options != null) (0 until options.length()).mapNotNull { options.optJSONObject(it) } else listOf(json)
+        val result = items.mapNotNull { item ->
+            val profile = item.optString("profile").trim()
+            val analysis = item.optString("analysis").trim()
+            if (profile.isEmpty() || analysis.isEmpty() || BlockedNames.containsMatchIn("$profile $analysis")) return@mapNotNull null
+            val moods = item.optJSONArray("moods")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    val mood = array.optJSONObject(index) ?: return@mapNotNull null
+                    val label = mood.optString("label").trim().takeIf { it.isNotEmpty() && !BlockedNames.containsMatchIn(it) } ?: return@mapNotNull null
+                    RecapMood(label, mood.optInt("percent", 0).coerceIn(0, 100))
+                }.take(4)
+            }.orEmpty()
+            RecapInsights.Ready(profile, analysis, ImmutableList.copyOf(moods), generatedByAi = true)
+        }.take(count)
+        require(result.isNotEmpty()) { "resposta da IA sem texto válido" }
+        return result
     }
 
     private fun fallback(songs: List<RecapInsightSongRow>, reason: String?): RecapInsights.Ready {
@@ -146,5 +177,8 @@ class RecapInsightsUseCase @Inject constructor(
     private companion object {
         const val TopSongCount = 10
         const val AiTimeoutMs = 45_000L
+        const val CandidateCount = 3
+        /** Other music services must never show up in the text, whatever the model writes. */
+        val BlockedNames = Regex("spotify|deezer|apple\\s*music|youtube|you\\s*tube|tidal|soundcloud|amazon|napster|itunes|shazam|last\\.?fm", RegexOption.IGNORE_CASE)
     }
 }

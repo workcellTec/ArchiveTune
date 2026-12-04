@@ -47,6 +47,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -115,6 +117,7 @@ import moe.rukamori.archivetune.constants.DisableAnimationsKey
 import moe.rukamori.archivetune.recap.RecapChapter
 import moe.rukamori.archivetune.recap.RecapData
 import moe.rukamori.archivetune.recap.RecapEntry
+import moe.rukamori.archivetune.recap.RecapChoices
 import moe.rukamori.archivetune.recap.RecapInsights
 import moe.rukamori.archivetune.recap.RecapSelection
 import moe.rukamori.archivetune.recap.RecapText
@@ -170,7 +173,7 @@ internal fun RecapStories(
         RecapChapter.PROFILE -> 12_000L
         else -> 8_000L
     }
-    val running = resumed && !pressing && !selection.sharing && !shareChooserOpen &&
+    val running = resumed && !pressing && !selection.sharing && !shareChooserOpen && selection.choices is RecapChoices.Closed &&
         !touchExploration && !scroll.isScrollInProgress
     val disableAnimations by rememberPreference(DisableAnimationsKey, false)
     val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
@@ -279,6 +282,7 @@ internal fun RecapStories(
                     RecapScene(data, chapter, text, scroll, motion, selection, callbacks, onNext = { move.value(1) })
                 }
             }
+            RecapChoicesDialog(selection.choices, callbacks)
             val soundtrackError = selection.soundtrackFailed || selection.playback.failed ||
                 (!selection.soundtrackStarting && !selection.playback.recapQueue)
             if (soundtrackError) {
@@ -440,7 +444,7 @@ private fun RecapScene(
             RecapChapter.TIME -> TimeScene(data, text, motion, minHeight, scroll)
             RecapChapter.TRACK -> data.songs.firstOrNull()?.let { TrackScene(it, text, motion, callbacks.play, minHeight, scroll) }
             RecapChapter.ARTISTS -> ArtistsScene(data.artists.take(5), text, motion)
-            RecapChapter.PROFILE -> ProfileScene(selection.insights, motion, minHeight, scroll)
+            RecapChapter.PROFILE -> ProfileScene(selection.insights, motion, minHeight, scroll, callbacks.openChoices)
             else -> SummaryScene(data, selection.sharing, text, motion, callbacks, minHeight, scroll)
         }
     }
@@ -583,7 +587,7 @@ private fun ArtistsScene(artists: List<RecapEntry>, text: RecapText, motion: () 
 }
 
 @Composable
-private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight: Dp, scroll: ScrollState) {
+private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight: Dp, scroll: ScrollState, onPickAnother: () -> Unit) {
     Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minHeight).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -631,8 +635,42 @@ private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight:
                 else insights.failureReason?.let { stringResource(R.string.recap_ai_failed, it) } ?: stringResource(R.string.recap_local_disclaimer),
                 Modifier.padding(start = 4.dp, top = 4.dp).storyEntrance(motion, delay = 1200),
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFE6E0C0))
+            TextButton(onPickAnother, Modifier.storyEntrance(motion, delay = 1300)) {
+                Text(stringResource(R.string.recap_choices_button), color = GoldLight, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
+}
+
+@Composable
+private fun RecapChoicesDialog(choices: RecapChoices, callbacks: RecapCallbacks) {
+    if (choices is RecapChoices.Closed) return
+    AlertDialog(
+        onDismissRequest = callbacks.closeChoices,
+        title = { Text(stringResource(R.string.recap_choices_title)) },
+        text = {
+            if (choices is RecapChoices.Open) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.recap_choices_hint), style = MaterialTheme.typography.bodySmall)
+                    choices.options.forEachIndexed { position, option ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable { callbacks.chooseInsight(position) }.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(option.profile, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(option.analysis, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    Text(stringResource(R.string.recap_choices_loading))
+                }
+            }
+        },
+        confirmButton = { TextButton(callbacks.closeChoices) { Text(stringResource(R.string.recap_choices_cancel)) } },
+    )
 }
 
 @Composable

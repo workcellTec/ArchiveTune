@@ -190,6 +190,9 @@ internal data class RecapCallbacks(
     val replay: () -> Unit,
     val mute: () -> Unit,
     val retrySoundtrack: () -> Unit,
+    val openChoices: () -> Unit,
+    val closeChoices: () -> Unit,
+    val chooseInsight: (Int) -> Unit,
 )
 
 @Immutable
@@ -233,6 +236,7 @@ fun YearInMusicScreen(
             share = { shareChooserOpen = true; viewModel.share(font) },
             retry = viewModel::reload, retryMonth = viewModel::reloadMonth,
             replay = viewModel::replayStory, mute = viewModel::toggleStoryMute, retrySoundtrack = viewModel::retrySoundtrack,
+            openChoices = viewModel::openChoices, closeChoices = viewModel::closeChoices, chooseInsight = viewModel::chooseInsight,
         )
     }
 

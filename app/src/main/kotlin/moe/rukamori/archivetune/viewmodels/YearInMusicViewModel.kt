@@ -37,6 +37,7 @@ import moe.rukamori.archivetune.recap.RecapChapter
 import moe.rukamori.archivetune.recap.sync.RecapSyncCoordinator
 import moe.rukamori.archivetune.recap.RecapData
 import moe.rukamori.archivetune.recap.RecapEntry
+import moe.rukamori.archivetune.recap.RecapChoices
 import moe.rukamori.archivetune.recap.RecapInsights
 import moe.rukamori.archivetune.recap.RecapInsightsUseCase
 import moe.rukamori.archivetune.recap.RecapEntryKind
@@ -98,6 +99,7 @@ class YearInMusicViewModel @Inject constructor(
     private var shareRequest = 0L
     private var soundtrackJob: Job? = null
     private var insightsJob: Job? = null
+    private var choicesJob: Job? = null
 
     init {
         reload()
@@ -201,6 +203,7 @@ class YearInMusicViewModel @Inject constructor(
         cancelShare()
         soundtrackJob?.cancel()
         insightsJob?.cancel()
+        choicesJob?.cancel()
         actions.releaseMute()
         actionJob?.cancel()
         monthJob?.cancel()
@@ -211,7 +214,7 @@ class YearInMusicViewModel @Inject constructor(
         savedState["recap_chapter"] = RecapChapter.INTRO.name
         state.value = YearInMusicUiState.Loading(state.value.selection.copy(year = year, story = false, month = null,
             chapter = RecapChapter.INTRO, yearPickerOpen = false, sharing = false,
-            soundtrackStarting = false, soundtrackFailed = false, insights = RecapInsights.Idle))
+            soundtrackStarting = false, soundtrackFailed = false, insights = RecapInsights.Idle, choices = RecapChoices.Closed))
         reload()
     }
 
@@ -254,6 +257,43 @@ class YearInMusicViewModel @Inject constructor(
                 null
             }
             if (state.value.selection.year == year) updateSelection { it.copy(insights = result ?: RecapInsights.Idle) }
+        }
+    }
+
+    /** Asks the AI for three different texts and opens the picker; nothing is saved until one is chosen. */
+    fun openChoices() {
+        val selection = state.value.selection
+        if (selection.month != null || selection.choices !is RecapChoices.Closed) return
+        val year = selection.year
+        updateSelection { it.copy(choices = RecapChoices.Loading) }
+        choicesJob = viewModelScope.launch {
+            val options = try {
+                insightsUseCase.candidates(year)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                reportException(failure)
+                emptyList()
+            }
+            if (state.value.selection.year != year) return@launch
+            if (options.isEmpty()) updateSelection { it.copy(choices = RecapChoices.Closed, actionMessage = R.string.recap_choices_error) }
+            else updateSelection { it.copy(choices = RecapChoices.Open(ImmutableList.copyOf(options))) }
+        }
+    }
+
+    fun closeChoices() {
+        choicesJob?.cancel()
+        updateSelection { it.copy(choices = RecapChoices.Closed) }
+    }
+
+    /** Saves the picked text as the one of the year; it replaces the previous one for good. */
+    fun chooseInsight(index: Int) {
+        val open = state.value.selection.choices as? RecapChoices.Open ?: return
+        val pick = open.options.getOrNull(index) ?: return
+        val year = state.value.selection.year
+        choicesJob = viewModelScope.launch {
+            insightsUseCase.choose(year, pick)
+            if (state.value.selection.year == year) updateSelection { it.copy(insights = pick, choices = RecapChoices.Closed) }
         }
     }
 

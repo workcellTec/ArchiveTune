@@ -73,10 +73,19 @@ data class RecapSelection(
     val soundtrackStarting: Boolean = false,
     val soundtrackFailed: Boolean = false,
     val insights: RecapInsights = RecapInsights.Idle,
+    val choices: RecapChoices = RecapChoices.Closed,
 )
 
 @Immutable
 data class RecapMood(val label: String, val percent: Int)
+
+/** The "pick one of three texts" dialog of the profile slide. */
+@Immutable
+sealed interface RecapChoices {
+    data object Closed : RecapChoices
+    data object Loading : RecapChoices
+    data class Open(val options: ImmutableList<RecapInsights.Ready>) : RecapChoices
+}
 
 @Immutable
 sealed interface RecapInsights {

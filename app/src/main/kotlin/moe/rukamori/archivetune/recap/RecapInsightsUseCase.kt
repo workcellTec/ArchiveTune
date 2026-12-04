@@ -17,6 +17,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.rukamori.archivetune.R
@@ -37,8 +38,17 @@ class RecapInsightsUseCase @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
     private val settings: AiIntegrationSettingsRepository,
+    private val store: RecapInsightsStore,
 ) {
-    internal suspend operator fun invoke(year: Int): RecapInsights.Ready? {
+    /** The saved AI text of [year] when there is one, otherwise a fresh answer that is saved if it came from the AI. */
+    internal suspend operator fun invoke(year: Int): RecapInsights.Ready? = store.lock.withLock {
+        store.load(year)?.let { return@withLock it }
+        val result = generate(year)
+        if (result != null && result.generatedByAi) store.save(year, result)
+        result
+    }
+
+    private suspend fun generate(year: Int): RecapInsights.Ready? {
         val songs = loadSongs(year)
         if (songs.isEmpty()) return null
         val config = runCatching { settings.currentSettings() }.getOrNull()

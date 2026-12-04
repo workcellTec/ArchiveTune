@@ -105,4 +105,5 @@
     <string name="recap_sync_not_linked">Conecte uma conta Google no backup do Google Drive primeiro.</string>
     <string name="recap_sync_failed">Não foi possível sincronizar. Verifique a conexão e a conta do backup do Google Drive.</string>
     <string name="recap_sync_unavailable">Indisponível nesta versão do app.</string>
+    <string name="recap_ai_failed">A IA não respondeu (%1$s). Foi usado um texto local e o app tenta de novo na próxima vez.</string>
 </resources>

@@ -103,4 +103,5 @@
     <string name="recap_sync_not_linked">Link a Google account in Google Drive backup first.</string>
     <string name="recap_sync_failed">Could not sync. Check your connection and the Google Drive backup account.</string>
     <string name="recap_sync_unavailable">Not available in this version of the app.</string>
+    <string name="recap_ai_failed">The AI did not answer (%1$s). A local text was used and will be retried next time.</string>
 </resources>

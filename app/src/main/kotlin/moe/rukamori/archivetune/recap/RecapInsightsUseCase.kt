@@ -52,19 +52,24 @@ class RecapInsightsUseCase @Inject constructor(
         val songs = loadSongs(year)
         if (songs.isEmpty()) return null
         val config = runCatching { settings.currentSettings() }.getOrNull()
-        if (config != null && config.validationStatus != AiApiValidationStatus.FAILED) {
+        var reason: String? = null
+        if (config != null && config.validationStatus == AiApiValidationStatus.FAILED) {
+            reason = "chave marcada como inválida nas configurações"
+        } else if (config != null) {
             val service = config.toServiceConfig()
             if (service.canCallApi) {
                 try {
                     return withTimeout(AiTimeoutMs) { askAi(service, year, songs) }
                 } catch (cancelled: CancellationException) {
                     if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
+                    reason = "sem resposta em ${AiTimeoutMs / 1000}s (${service.model.ifBlank { service.provider.name }})"
                 } catch (failure: Exception) {
                     reportException(failure)
+                    reason = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}".take(220)
                 }
             }
         }
-        return fallback(songs)
+        return fallback(songs, reason)
     }
 
     private suspend fun loadSongs(year: Int): List<RecapInsightSongRow> = withContext(Dispatchers.IO) {
@@ -122,7 +127,7 @@ class RecapInsightsUseCase @Inject constructor(
         return RecapInsights.Ready(profile, analysis, ImmutableList.copyOf(moods), generatedByAi = true)
     }
 
-    private fun fallback(songs: List<RecapInsightSongRow>): RecapInsights.Ready {
+    private fun fallback(songs: List<RecapInsightSongRow>, reason: String?): RecapInsights.Ready {
         val first = songs[0]
         val second = songs.getOrNull(1) ?: first
         val third = songs.getOrNull(2) ?: second
@@ -134,6 +139,7 @@ class RecapInsightsUseCase @Inject constructor(
             analysis = context.getString(R.string.recap_fallback_analysis, first.title, second.title, third.title),
             moods = ImmutableList.of(),
             generatedByAi = false,
+            failureReason = reason,
         )
     }
 

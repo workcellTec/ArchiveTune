@@ -89,6 +89,8 @@ sealed interface RecapInsights {
         val analysis: String,
         val moods: ImmutableList<RecapMood>,
         val generatedByAi: Boolean,
+        /** Why the AI text is missing when [generatedByAi] is false; null when no provider is set up. */
+        val failureReason: String? = null,
     ) : RecapInsights
 }
 

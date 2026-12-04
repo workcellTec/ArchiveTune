@@ -627,7 +627,8 @@ private fun ProfileScene(insights: RecapInsights, motion: () -> Long, minHeight:
                     }
                 }
             }
-            Text(stringResource(if (insights.generatedByAi) R.string.recap_ai_disclaimer else R.string.recap_local_disclaimer),
+            Text(if (insights.generatedByAi) stringResource(R.string.recap_ai_disclaimer)
+                else insights.failureReason?.let { stringResource(R.string.recap_ai_failed, it) } ?: stringResource(R.string.recap_local_disclaimer),
                 Modifier.padding(start = 4.dp, top = 4.dp).storyEntrance(motion, delay = 1200),
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFE6E0C0))
         }

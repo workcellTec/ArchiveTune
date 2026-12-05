@@ -269,6 +269,7 @@ class DriveBackupRepository @Inject constructor(@ApplicationContext private val 
         val ZIP_TYPE = "application/zip".toMediaType()
         val ARCHIVE_ENTRIES = setOf(
             BackupArchiveRepository.SETTINGS_XML_FILENAME,
+            moe.rukamori.archivetune.modules.ModuleRepository.BACKUP_ENTRY,
             InternalDatabase.DB_NAME,
             "${InternalDatabase.DB_NAME}-wal",
             "${InternalDatabase.DB_NAME}-shm",

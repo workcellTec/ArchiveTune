@@ -102,6 +102,7 @@ import moe.rukamori.archivetune.constants.PlayerDesignStyleKey
 import moe.rukamori.archivetune.constants.PlayerHorizontalPadding
 import moe.rukamori.archivetune.constants.SeekExtraSeconds
 import moe.rukamori.archivetune.constants.SwipeThumbnailKey
+import moe.rukamori.archivetune.constants.TornArtworkTransitionKey
 import moe.rukamori.archivetune.constants.ThumbnailCornerRadiusKey
 import moe.rukamori.archivetune.extensions.metadata
 import moe.rukamori.archivetune.extensions.toMediaItem
@@ -273,6 +274,9 @@ fun Thumbnail(
     val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
     val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }
 
+    val tornArtworkState = rememberTornArtworkState()
+    val (tornArtworkEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
+
     // Handle swipe to change song
     LaunchedEffect(itemScrollOffset) {
         if (!thumbnailLazyGridState.isScrollInProgress || !swipeThumbnail || itemScrollOffset != 0 ||
@@ -282,8 +286,10 @@ fun Thumbnail(
         }
 
         if (currentItem > currentMediaIndex && canSkipNext) {
+            tornArtworkState.suppressNextChange()
             playerConnection.player.seekToNext()
         } else if (currentItem < currentMediaIndex && canSkipPrevious) {
+            tornArtworkState.suppressNextChange()
             playerConnection.player.seekToPreviousMediaItem()
         }
     }
@@ -530,6 +536,17 @@ fun Thumbnail(
                     }
                 }
             }
+
+            TornArtworkTransition(
+                artworkUrl = mediaMetadata?.thumbnailUrl?.highRes(),
+                enabled = tornArtworkEnabled && !hidePlayerThumbnail && isPlayerExpanded,
+                state = tornArtworkState,
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(artworkSize)
+                        .clip(RoundedCornerShape(thumbnailCornerRadius.dp)),
+            )
         }
 
         // Seek effect

@@ -1177,4 +1177,6 @@
     <string name="navigation_bar_background_cover_color">This navigation bar style takes its color from the cover</string>
     <string name="navigation_bar_mode_gradient">Gradient</string>
     <string name="navigation_bar_preview_play_something">Play a song to see the mini player here</string>
+    <string name="torn_artwork_title">Torn cover transition</string>
+    <string name="torn_artwork_description">The cover tears away to reveal the next song\'s cover when the song changes.</string>
 </resources>

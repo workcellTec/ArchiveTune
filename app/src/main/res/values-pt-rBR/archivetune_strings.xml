@@ -1185,4 +1185,6 @@
     <string name="navigation_bar_background_cover_color">Este estilo de barra usa a cor da capa</string>
     <string name="navigation_bar_mode_gradient">Gradiente</string>
     <string name="navigation_bar_preview_play_something">Toque uma música para ver o mini player aqui</string>
+    <string name="torn_artwork_title">Transição de capa rasgada</string>
+    <string name="torn_artwork_description">A capa se rasga para mostrar a capa da próxima música quando a música muda.</string>
 </resources>

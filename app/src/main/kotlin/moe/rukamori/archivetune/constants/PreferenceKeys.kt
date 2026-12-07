@@ -380,6 +380,7 @@ enum class UsbBitPerfectDriver {
 val CrossfadeEnabledKey = booleanKey("crossfadeEnabled")
 val CrossfadeDurationKey = floatKey("crossfadeDuration")
 val CrossfadeGaplessKey = booleanKey("crossfadeGapless")
+val TornArtworkTransitionKey = booleanKey("tornArtworkTransition")
 val SleepTimerFinishSongKey = booleanKey("sleepTimerFinishSong")
 val SleepTimerFadeOutKey = booleanKey("sleepTimerFadeOut")
 val AutoLoadMoreKey = booleanKey("autoLoadMore")

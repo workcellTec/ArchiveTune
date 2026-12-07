@@ -50,6 +50,7 @@ import moe.rukamori.archivetune.constants.AutoSkipNextOnErrorKey
 import moe.rukamori.archivetune.constants.AutoStartOnBluetoothKey
 import moe.rukamori.archivetune.constants.CrossfadeDurationKey
 import moe.rukamori.archivetune.constants.CrossfadeEnabledKey
+import moe.rukamori.archivetune.constants.TornArtworkTransitionKey
 import moe.rukamori.archivetune.constants.DEFAULT_USB_DAC_VOLUME_PERCENT
 import moe.rukamori.archivetune.constants.CrossfadeGaplessKey
 import moe.rukamori.archivetune.constants.DeviceMutePlaybackRecoveryVolumeKey
@@ -283,6 +284,12 @@ fun PlayerSettings(navController: NavController) {
             defaultValue = true,
         )
 
+    val (tornArtwork, onTornArtworkChange) =
+        rememberPreference(
+            TornArtworkTransitionKey,
+            defaultValue = true,
+        )
+
     val (artistSeparators, onArtistSeparatorsChange) =
         rememberPreference(
             ArtistSeparatorsKey,
@@ -441,6 +448,16 @@ fun PlayerSettings(navController: NavController) {
                         checked = crossfadeGapless,
                         onCheckedChange = onCrossfadeGaplessChange,
                         isEnabled = crossfadeEnabled,
+                    )
+                }
+
+                item {
+                    SwitchPreference(
+                        title = { Text(stringResource(R.string.torn_artwork_title)) },
+                        description = stringResource(R.string.torn_artwork_description),
+                        icon = { Icon(painterResource(R.drawable.image), null) },
+                        checked = tornArtwork,
+                        onCheckedChange = onTornArtworkChange,
                     )
                 }
 

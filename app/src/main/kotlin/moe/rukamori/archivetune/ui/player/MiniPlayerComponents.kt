@@ -79,6 +79,7 @@ import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
 import moe.rukamori.archivetune.constants.MiniPlayerHeight
 import moe.rukamori.archivetune.constants.NavigationBarHorizontalPadding
+import moe.rukamori.archivetune.constants.TornArtworkTransitionKey
 import moe.rukamori.archivetune.extensions.togglePlayPause
 import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.playback.PlayerConnection
@@ -387,6 +388,12 @@ private fun MiniPlayerArtwork(
             } else {
                 PerfectMusicLogo(modifier = Modifier.size(28.dp))
             }
+            val (tornArtworkEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
+            TornArtworkTransition(
+                artworkUrl = baseThumbnailUrl,
+                enabled = tornArtworkEnabled,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

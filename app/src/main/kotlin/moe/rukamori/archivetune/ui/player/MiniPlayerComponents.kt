@@ -389,7 +389,7 @@ private fun MiniPlayerArtwork(
                 PerfectMusicLogo(modifier = Modifier.size(28.dp))
             }
             val (tornArtworkEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
-            TornArtworkTransition(
+            CoverSmokeTransition(
                 artworkUrl = baseThumbnailUrl,
                 enabled = tornArtworkEnabled,
                 modifier = Modifier.fillMaxSize(),

@@ -274,7 +274,7 @@ fun Thumbnail(
     val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
     val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }
 
-    val tornArtworkState = rememberTornArtworkState()
+    val coverFxState = rememberCoverFxState()
     val (tornArtworkEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
 
     // Handle swipe to change song
@@ -286,10 +286,10 @@ fun Thumbnail(
         }
 
         if (currentItem > currentMediaIndex && canSkipNext) {
-            tornArtworkState.suppressNextChange()
+            coverFxState.suppressNextChange()
             playerConnection.player.seekToNext()
         } else if (currentItem < currentMediaIndex && canSkipPrevious) {
-            tornArtworkState.suppressNextChange()
+            coverFxState.suppressNextChange()
             playerConnection.player.seekToPreviousMediaItem()
         }
     }
@@ -536,10 +536,10 @@ fun Thumbnail(
                     }
                 }
 
-                TornArtworkTransition(
+                CoverSmokeTransition(
                     artworkUrl = mediaMetadata?.thumbnailUrl?.highRes(),
                     enabled = tornArtworkEnabled && !hidePlayerThumbnail && isPlayerExpanded,
-                    state = tornArtworkState,
+                    state = coverFxState,
                     modifier =
                         Modifier
                             .align(Alignment.Center)

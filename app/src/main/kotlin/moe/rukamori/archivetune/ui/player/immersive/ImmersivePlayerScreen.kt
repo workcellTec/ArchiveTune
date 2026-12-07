@@ -46,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +88,10 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil3.compose.AsyncImage
 import moe.rukamori.archivetune.constants.TornArtworkTransitionKey
-import moe.rukamori.archivetune.ui.player.TornArtworkTransition
+import moe.rukamori.archivetune.ui.player.CoverSmokeTransition
+import moe.rukamori.archivetune.ui.player.CoverTearAnimation
+import moe.rukamori.archivetune.ui.player.LocalCoverFxState
+import moe.rukamori.archivetune.ui.player.rememberCoverFxState
 import moe.rukamori.archivetune.utils.rememberPreference
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -118,25 +122,15 @@ fun ImmersivePlayerScreen(
     onAction: (ImmersivePlayerAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (state) {
-        ImmersivePlayerScreenState.Loading -> ImmersiveLoading(modifier)
-        ImmersivePlayerScreenState.Empty -> Box(modifier = modifier.background(Color.Black))
-        is ImmersivePlayerScreenState.Success -> {
-            ImmersivePlayerContent(
-                model = state.model,
-                disableBlur = disableBlur,
-                backdropBlurAmount = backdropBlurAmount,
-                showVolumeBar = showVolumeBar,
-                showCodecOnPlayer = showCodecOnPlayer,
-                contentBottomPadding = contentBottomPadding,
-                onAction = onAction,
-                modifier = modifier,
-            )
-        }
-        is ImmersivePlayerScreenState.Error -> {
-            state.previous?.let { model ->
+    // The cover effects remember the previous cover here, above everything that is recreated on a song change.
+    val coverFx = rememberCoverFxState()
+    CompositionLocalProvider(LocalCoverFxState provides coverFx) {
+        when (state) {
+            ImmersivePlayerScreenState.Loading -> ImmersiveLoading(modifier)
+            ImmersivePlayerScreenState.Empty -> Box(modifier = modifier.background(Color.Black))
+            is ImmersivePlayerScreenState.Success -> {
                 ImmersivePlayerContent(
-                    model = model,
+                    model = state.model,
                     disableBlur = disableBlur,
                     backdropBlurAmount = backdropBlurAmount,
                     showVolumeBar = showVolumeBar,
@@ -145,7 +139,21 @@ fun ImmersivePlayerScreen(
                     onAction = onAction,
                     modifier = modifier,
                 )
-            } ?: ImmersiveLoading(modifier)
+            }
+            is ImmersivePlayerScreenState.Error -> {
+                state.previous?.let { model ->
+                    ImmersivePlayerContent(
+                        model = model,
+                        disableBlur = disableBlur,
+                        backdropBlurAmount = backdropBlurAmount,
+                        showVolumeBar = showVolumeBar,
+                        showCodecOnPlayer = showCodecOnPlayer,
+                        contentBottomPadding = contentBottomPadding,
+                        onAction = onAction,
+                        modifier = modifier,
+                    )
+                } ?: ImmersiveLoading(modifier)
+            }
         }
     }
 }
@@ -548,10 +556,18 @@ internal fun ImmersiveBackdrop(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            val (tornArtworkEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
-            TornArtworkTransition(
+            val (coverFxEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
+            CoverSmokeTransition(
+                artworkUrl = canvas?.static ?: artworkUrl,
+                enabled = coverFxEnabled,
+                mediaKey = mediaId,
+                modifier = Modifier.fillMaxSize(),
+            )
+            CoverTearAnimation(
+                mediaKey = mediaId,
                 artworkUrl = artworkUrl,
-                enabled = tornArtworkEnabled && canvas == null,
+                enabled = coverFxEnabled && canvas == null,
+                active = isPlaying,
                 modifier = Modifier.fillMaxSize(),
             )
             Box(

@@ -44,6 +44,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -74,6 +75,8 @@ import moe.rukamori.archivetune.LocalPlayerConnection
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.extensions.toggleRepeatMode
 import moe.rukamori.archivetune.ui.component.ListDialog
+import moe.rukamori.archivetune.ui.player.LocalCoverFxState
+import moe.rukamori.archivetune.ui.player.rememberCoverFxState
 import moe.rukamori.archivetune.ui.player.rememberCurrentDisliked
 import moe.rukamori.archivetune.ui.player.heartPop
 import moe.rukamori.archivetune.utils.makeTimeString
@@ -83,6 +86,33 @@ private val DetailedSecondary = Color.White.copy(alpha = 0.72f)
 
 @Composable
 fun ImmersiveDetailedScreen(
+    state: ImmersivePlayerScreenState,
+    accent: Color,
+    disableBlur: Boolean,
+    backdropBlurAmount: Int,
+    contentBottomPadding: Dp,
+    onCollapse: () -> Unit,
+    onAction: (ImmersivePlayerAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The cover effects remember the previous cover here, above everything that is recreated on a song change.
+    val coverFx = rememberCoverFxState()
+    CompositionLocalProvider(LocalCoverFxState provides coverFx) {
+        ImmersiveDetailedContent(
+            state = state,
+            accent = accent,
+            disableBlur = disableBlur,
+            backdropBlurAmount = backdropBlurAmount,
+            contentBottomPadding = contentBottomPadding,
+            onCollapse = onCollapse,
+            onAction = onAction,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun ImmersiveDetailedContent(
     state: ImmersivePlayerScreenState,
     accent: Color,
     disableBlur: Boolean,

@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil3.compose.AsyncImage
+import moe.rukamori.archivetune.constants.TornArtworkTransitionKey
+import moe.rukamori.archivetune.utils.rememberPreference
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -543,6 +545,12 @@ internal fun ImmersiveBackdrop(
                         }
                     }
                 },
+                modifier = Modifier.fillMaxSize(),
+            )
+            val (tornArtworkEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
+            TornArtworkTransition(
+                artworkUrl = artworkUrl,
+                enabled = tornArtworkEnabled && canvas == null,
                 modifier = Modifier.fillMaxSize(),
             )
             Box(

@@ -535,18 +535,18 @@ fun Thumbnail(
                         }
                     }
                 }
-            }
 
-            TornArtworkTransition(
-                artworkUrl = mediaMetadata?.thumbnailUrl?.highRes(),
-                enabled = tornArtworkEnabled && !hidePlayerThumbnail && isPlayerExpanded,
-                state = tornArtworkState,
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(artworkSize)
-                        .clip(RoundedCornerShape(thumbnailCornerRadius.dp)),
-            )
+                TornArtworkTransition(
+                    artworkUrl = mediaMetadata?.thumbnailUrl?.highRes(),
+                    enabled = tornArtworkEnabled && !hidePlayerThumbnail && isPlayerExpanded,
+                    state = tornArtworkState,
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .size(artworkSize)
+                            .clip(RoundedCornerShape(thumbnailCornerRadius.dp)),
+                )
+            }
         }
 
         // Seek effect

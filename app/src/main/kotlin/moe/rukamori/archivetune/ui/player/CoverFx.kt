@@ -17,8 +17,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -31,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,6 +65,9 @@ class CoverFxState(
 ) {
     var outgoingUrl by mutableStateOf<String?>(null)
         private set
+    /** The last frame of an animated cover that is being left, so a video can dissolve too. */
+    var outgoingFrame by mutableStateOf<ImageBitmap?>(null)
+        private set
     var generation by mutableIntStateOf(0)
         private set
     val progress = Animatable(0f)
@@ -84,6 +87,7 @@ class CoverFxState(
         key: String?,
         url: String?,
         enabled: Boolean,
+        frame: ImageBitmap?,
         prepare: suspend () -> Unit,
     ) {
         val previousUrl = settledUrl
@@ -98,11 +102,13 @@ class CoverFxState(
         val suppressed = SystemClock.uptimeMillis() < suppressUntil
         suppressUntil = 0L
         job?.cancel()
-        if (previousUrl == null || url == null || previousUrl == url || !enabled || suppressed) {
+        if (previousUrl == null || url == null || !enabled || suppressed) {
             outgoingUrl = null
+            outgoingFrame = null
             return
         }
         outgoingUrl = previousUrl
+        outgoingFrame = frame
         generation++
         job =
             scope.launch {
@@ -111,6 +117,7 @@ class CoverFxState(
                 prepare()
                 progress.animateTo(1f, tween(SmokeMs, easing = LinearEasing))
                 outgoingUrl = null
+                outgoingFrame = null
             }
     }
 
@@ -139,12 +146,13 @@ fun CoverSmokeTransition(
     modifier: Modifier = Modifier,
     state: CoverFxState = LocalCoverFxState.current ?: rememberCoverFxState(),
     mediaKey: String? = null,
+    leavingFrame: ImageBitmap? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val incoming = rememberOfflineArtworkImageRequest(artworkUrl)
     LaunchedEffect(mediaKey ?: artworkUrl, artworkUrl, enabled) {
-        state.onCover(mediaKey ?: artworkUrl, artworkUrl, enabled) {
+        state.onCover(mediaKey ?: artworkUrl, artworkUrl, enabled, leavingFrame) {
             if (incoming != null) {
                 withTimeoutOrNull(PrepareTimeoutMs) { SingletonImageLoader.get(context).execute(incoming) }
             }
@@ -154,12 +162,8 @@ fun CoverSmokeTransition(
     val outgoing = state.outgoingUrl ?: return
     val request = rememberOfflineArtworkImageRequest(outgoing)
     val smoke = remember(state.generation) { SmokeMask.create(state.generation) }
-    AsyncImage(
-        model = request,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier =
-            modifier.graphicsLayer {
+    val smokeModifier =
+        modifier.graphicsLayer {
                 val eased = revealProgress(state.progress.value)
                 val blurPx = SmokeBlurDp * density * (eased / SmokeBlurEndProgress).coerceIn(0f, 1f)
                 if (smoke != null) {
@@ -170,8 +174,13 @@ fun CoverSmokeTransition(
                         renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
                     }
                 }
-            },
-    )
+            }
+    val frame = state.outgoingFrame
+    if (frame != null) {
+        Image(bitmap = frame, contentDescription = null, contentScale = ContentScale.Crop, modifier = smokeModifier)
+    } else {
+        AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = smokeModifier)
+    }
 }
 
 /**
@@ -192,7 +201,8 @@ fun CoverTearAnimation(
     val amount = remember(mediaKey) { Animatable(0f) }
     LaunchedEffect(mediaKey, on) {
         if (!on) {
-            amount.snapTo(0f)
+            // Never pop: a tear that is open when it has to stop closes first.
+            amount.animateTo(0f, tween(TearStopMs, easing = FastOutSlowInEasing))
             return@LaunchedEffect
         }
         delay(Random.nextLong(FirstTearMinMs, FirstTearMaxMs))
@@ -205,35 +215,24 @@ fun CoverTearAnimation(
     }
     if (amount.value <= 0f) return
     val tear = remember(mediaKey) { TearShader.create(mediaKey.hashCode()) } ?: return
-    Box(modifier) {
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val radius = TearBackdropBlurDp.dp.toPx()
-                        renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-                    },
-        )
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { renderEffect = tear.effect(size.width, size.height, amount.value) },
-        )
-    }
+    // The tear is the reveal mask below, lit over the cover with a strongly blurred copy of the same cover.
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier =
+            modifier.graphicsLayer {
+                val blurPx = TearBackdropBlurDp * density
+                renderEffect = tear.effect(size.width, size.height, amount.value * TearMaxProgress, blurPx)
+            },
+    )
 }
 
 private const val PrepareTimeoutMs = 1500L
 private const val SmokeBlurDp = 20f
 private const val SmokeBlurEndProgress = 0.85f
-private const val TearBackdropBlurDp = 22f
+private const val TearBackdropBlurDp = 26f
+private const val TearMaxProgress = 0.36f
 private const val FirstTearMinMs = 6_000L
 private const val FirstTearMaxMs = 12_000L
 private const val NextTearMinMs = 30_000L
@@ -241,6 +240,7 @@ private const val NextTearMaxMs = 55_000L
 private const val TearOpenMs = 3400
 private const val TearHoldMs = 900L
 private const val TearCloseMs = 3600
+private const val TearStopMs = 1200
 
 private fun smooth(progress: Float): Float = progress * progress * (3f - 2f * progress)
 
@@ -340,65 +340,50 @@ private class SmokeMask(
     }
 }
 
+/**
+ * The tear is BitChord's reveal mask (same field, same threshold sweep) with a crisper edge (softness 0.06 instead
+ * of 0.20, five octaves instead of three) and a pale rim along the edge. It only sweeps far enough to open a hole.
+ */
 private const val TearAgsl = """
     uniform shader content;
-    uniform float thr;
-    uniform float2 seed;
+    uniform float progress;
+    uniform float2 seedOffset;
     $NoiseLib
 
-    float fbm6(float2 p) {
-        float n = 0.0;
-        float w = 0.5;
-        float t = 0.0;
-        for (int i = 0; i < 6; ++i) {
-            n += valueNoise(p) * w;
-            t += w;
-            p = p * 2.0 + float2(3.9, 5.1);
-            w *= 0.55;
+    float revealCoverage(float2 xy) {
+        float2 point = xy / bounds * 2.6 + seedOffset;
+        float noise = 0.0;
+        float weight = 0.5;
+        float total = 0.0;
+        for (int i = 0; i < 5; ++i) {
+            noise += valueNoise(point) * weight;
+            total += weight;
+            point = point * 2.0 + float2(3.9, 5.1);
+            weight *= 0.5;
         }
-        return n / t;
-    }
-
-    float fbm3(float2 p) {
-        float n = 0.0;
-        float w = 0.5;
-        float t = 0.0;
-        for (int i = 0; i < 3; ++i) {
-            n += valueNoise(p) * w;
-            t += w;
-            p = p * 2.0 + float2(3.9, 5.1);
-            w *= 0.55;
-        }
-        return n / t;
+        float softness = 0.06;
+        float threshold = mix(1.0 + softness, -softness, progress);
+        float field = clamp((noise / total - 0.18) / (0.82 - 0.18), 0.0, 1.0);
+        return smoothstep(threshold - softness, threshold + softness, field);
     }
 
     half4 main(float2 xy) {
-        float2 q = xy / bounds.y;
-        float f = clamp((fbm6(q * 3.0 + seed) - 0.25) / 0.5, 0.0, 1.0);
-        float d = min(1.0, length(xy - bounds * 0.5) / (bounds.y * 0.6));
-        float field = 0.35 * f + 0.65 * pow(1.0 - d, 1.2);
-
-        // The hole: nothing of the paper is left, only a soft shadow on what is below it.
-        if (field > thr) {
-            float s = clamp((field - thr) / 0.04, 0.0, 1.0);
-            return half4(0.0, 0.0, 0.0, half(0.38 * (1.0 - s)));
-        }
-
-        float n2 = fbm3(q * 2.2 + seed * 0.7 + float2(17.1, 3.3));
-        float rim = 0.012 + 0.075 * pow(clamp((n2 - 0.3) / 0.4, 0.0, 1.0), 2.0);
-        half4 paper = content.eval(xy);
-        if (field > thr - rim) {
-            float u = clamp((thr - field) / rim, 0.0, 1.0);
-            float lit = 0.5 + 0.5 * cos(atan(xy.y - bounds.y * 0.5, xy.x - bounds.x * 0.5) + 2.4);
-            float3 base = float3(226.0 + 22.0 * lit, 214.0 + 26.0 * lit, 244.0 + 10.0 * lit) / 255.0;
-            float blend = 0.1 + 0.25 * u;
-            float grain = (valueNoise(xy * 0.9) - 0.5) * 14.0 / 255.0;
-            float3 rgb = base * (1.0 - blend) + paper.rgb * blend + grain;
-            return half4(half3(rgb), 1.0);
-        }
-        return paper;
+        half4 c = content.eval(xy);
+        float cover = revealCoverage(xy);
+        float edge = cover * (1.0 - cover) * 4.0;
+        float alpha = max(cover, edge * 0.9);
+        float3 rim = float3(0.91, 0.87, 0.97);
+        float3 rgb = mix(c.rgb, rim, clamp(edge * 1.4, 0.0, 1.0));
+        return half4(half3(rgb * alpha), half(alpha));
     }
 """
+
+/** Seeds whose first blob opens near the middle of the cover (picked by running the field offline). */
+private val TearSeeds =
+    arrayOf(
+        3.63f to 13.11f, 14.17f to 27.83f, 26.33f to 2.42f, 23.33f to 13.58f, 15.85f to 21.67f, 0.54f to 15.67f,
+        4.22f to 19.89f, 25.25f to 9.78f, 6.33f to 12.82f, 23.43f to 27.4f, 20.03f to 27.87f, 23.79f to 27.4f,
+    )
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class TearShader(
@@ -406,19 +391,25 @@ private class TearShader(
 ) {
     private val shader =
         RuntimeShader(TearAgsl).apply {
-            val random = Random(seedKey.toLong())
-            setFloatUniform("seed", random.nextFloat() * 32f, random.nextFloat() * 32f)
+            val seed = TearSeeds[Math.floorMod(seedKey, TearSeeds.size)]
+            setFloatUniform("seedOffset", seed.first, seed.second)
         }
 
     fun effect(
         width: Float,
         height: Float,
-        amount: Float,
+        progress: Float,
+        blurPx: Float,
     ): androidx.compose.ui.graphics.RenderEffect {
         shader.setFloatUniform("bounds", width, height)
-        // No hole at all until the animation starts: the threshold sits above the highest field value.
-        shader.setFloatUniform("thr", if (amount <= 0f) 2f else 0.80f - 0.40f * amount)
-        return PlatformRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+        shader.setFloatUniform("progress", progress)
+        val mask = PlatformRenderEffect.createRuntimeShaderEffect(shader, "content")
+        val chained =
+            PlatformRenderEffect.createChainEffect(
+                mask,
+                PlatformRenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP),
+            )
+        return chained.asComposeRenderEffect()
     }
 
     companion object {

@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -450,6 +451,7 @@ internal fun ImmersiveBackdrop(
         }
     }
     val cover = covers.getOrNull(coverIndex)
+    val wasCanvas = remember { booleanArrayOf(false) }
     val showCanvas = cover is BackdropCover.Animated && canvas != null
     val displayUrl =
         when (cover) {
@@ -610,8 +612,10 @@ internal fun ImmersiveBackdrop(
                 artworkUrl = displayUrl,
                 enabled = coverFxEnabled,
                 mediaKey = "$mediaId#$coverIndex",
+                leavingFrame = if (wasCanvas[0]) canvasFrame else null,
                 modifier = Modifier.fillMaxSize(),
             )
+            SideEffect { wasCanvas[0] = showCanvas }
             CoverTearAnimation(
                 mediaKey = "$mediaId#$coverIndex",
                 artworkUrl = displayUrl,

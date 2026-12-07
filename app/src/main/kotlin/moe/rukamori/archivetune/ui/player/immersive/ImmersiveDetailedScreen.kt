@@ -157,6 +157,7 @@ private fun ImmersiveDetailedContent(
                 canvasFrame = model.canvasFrame,
                 onAction = onAction,
                 artworkUrl = model.artworkUrl,
+                albumArtworkUrl = model.albumArtworkUrl,
                 canvas = model.canvas,
                 isPlaying = model.isPlaying,
                 artWidth = if (landscape) maxWidth * 0.48f else maxWidth,

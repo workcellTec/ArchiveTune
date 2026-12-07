@@ -47,6 +47,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +95,8 @@ import moe.rukamori.archivetune.ui.player.CoverTearAnimation
 import moe.rukamori.archivetune.ui.player.LocalCoverFxState
 import moe.rukamori.archivetune.ui.player.rememberCoverFxState
 import moe.rukamori.archivetune.utils.rememberPreference
+import kotlin.random.Random
+import kotlinx.coroutines.delay
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -110,6 +114,21 @@ import moe.rukamori.archivetune.utils.makeTimeString
 private val ImmersiveContentColor = Color.White
 private val ImmersiveSecondaryContentColor = Color.White.copy(alpha = 0.7f)
 private const val ImmersiveBackdropBlurRotationDegrees = -90f
+private const val CoverRotationMinMs = 28_000L
+private const val CoverRotationMaxMs = 45_000L
+
+private sealed interface BackdropCover {
+    data object Animated : BackdropCover
+
+    data class Still(
+        val url: String,
+    ) : BackdropCover
+}
+
+private fun String?.isSameCoverAs(other: String): Boolean = this != null && coverId(this) == coverId(other)
+
+/** The same picture comes in many sizes (`=w544-h544`); what comes before the size is its identity. */
+private fun coverId(url: String): String = url.substringBefore('=').substringBefore('?')
 
 @Composable
 fun ImmersivePlayerScreen(
@@ -248,6 +267,7 @@ private fun ImmersivePortrait(
                 canvasFrame = model.canvasFrame,
                 onAction = onAction,
                 artworkUrl = model.artworkUrl,
+                albumArtworkUrl = model.albumArtworkUrl,
                 canvas = model.canvas,
                 isPlaying = model.isPlaying,
                 artWidth = maxWidth,
@@ -326,6 +346,7 @@ private fun ImmersiveLandscape(
                 canvasFrame = model.canvasFrame,
                 onAction = onAction,
                 artworkUrl = model.artworkUrl,
+                albumArtworkUrl = model.albumArtworkUrl,
                 canvas = model.canvas,
                 isPlaying = model.isPlaying,
                 artWidth = artWidth,
@@ -396,6 +417,7 @@ internal fun ImmersiveBackdrop(
     canvasFrame: ImageBitmap?,
     onAction: (ImmersivePlayerAction) -> Unit,
     artworkUrl: String?,
+    albumArtworkUrl: String?,
     canvas: CanvasVideo?,
     isPlaying: Boolean,
     artWidth: Dp,
@@ -405,9 +427,37 @@ internal fun ImmersiveBackdrop(
     backdropOffsetY: Dp = 0.dp,
 ) {
     val hazeState = rememberHazeState()
-    val artworkRequest = rememberOfflineArtworkImageRequest(artworkUrl)
+    val (coverFxEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
+    // What the cover can be during this song: the animated cover, the song's still and the album's still.
+    val covers =
+        remember(canvas != null, artworkUrl, albumArtworkUrl) {
+            buildList {
+                if (canvas != null) add(BackdropCover.Animated)
+                artworkUrl?.takeIf(String::isNotBlank)?.let { add(BackdropCover.Still(it)) }
+                albumArtworkUrl
+                    ?.takeIf { it.isNotBlank() && !artworkUrl.isSameCoverAs(it) }
+                    ?.let { add(BackdropCover.Still(it)) }
+            }
+        }
+    var coverIndex by remember(covers) { mutableIntStateOf(0) }
+    val playing by rememberUpdatedState(isPlaying)
+    LaunchedEffect(covers, coverFxEnabled) {
+        if (covers.size < 2 || !coverFxEnabled) return@LaunchedEffect
+        while (true) {
+            delay(Random.nextLong(CoverRotationMinMs, CoverRotationMaxMs))
+            while (!playing) delay(1_000L)
+            coverIndex = covers.indices.filter { it != coverIndex }.random()
+        }
+    }
+    val cover = covers.getOrNull(coverIndex)
+    val showCanvas = cover is BackdropCover.Animated && canvas != null
+    val displayUrl =
+        when (cover) {
+            is BackdropCover.Still -> cover.url
+            else -> canvas?.static ?: artworkUrl
+        }
+    val artworkRequest = rememberOfflineArtworkImageRequest(displayUrl)
     val artworkPlaceholder = painterResource(R.drawable.immersive_artwork_placeholder)
-    val canvasArtworkRequest = rememberOfflineArtworkImageRequest(canvas?.static)
     val blurRadius = remember(backdropBlurAmount) { backdropBlurAmount.coerceIn(0, 100).dp }
     val blurStyle =
         remember(disableBlur, blurRadius) {
@@ -464,7 +514,7 @@ internal fun ImmersiveBackdrop(
                     .clipToBounds()
                     .hazeSource(hazeState),
         ) {
-            if (canvasFrame != null && canvas != null) {
+            if (showCanvas && canvasFrame != null && canvas != null) {
                 Image(
                     bitmap = canvasFrame,
                     contentDescription = null,
@@ -533,7 +583,7 @@ internal fun ImmersiveBackdrop(
                     },
         ) {
             AsyncImage(
-                model = canvasArtworkRequest ?: artworkRequest,
+                model = artworkRequest,
                 placeholder = artworkPlaceholder,
                 error = artworkPlaceholder,
                 fallback = artworkPlaceholder,
@@ -545,7 +595,7 @@ internal fun ImmersiveBackdrop(
                 source = canvas?.source,
                 primaryUrl = canvas?.animatedVertical ?: canvas?.animated,
                 fallbackUrl = canvas?.videoUrlVertical ?: canvas?.videoUrl,
-                isPlaying = isPlaying,
+                isPlaying = isPlaying && showCanvas,
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
                 onFrameCaptured = remember(mediaId, canvas, onAction) {
                     { bitmap ->
@@ -554,19 +604,18 @@ internal fun ImmersiveBackdrop(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (showCanvas) 1f else 0f },
             )
-            val (coverFxEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
             CoverSmokeTransition(
-                artworkUrl = canvas?.static ?: artworkUrl,
+                artworkUrl = displayUrl,
                 enabled = coverFxEnabled,
-                mediaKey = mediaId,
+                mediaKey = "$mediaId#$coverIndex",
                 modifier = Modifier.fillMaxSize(),
             )
             CoverTearAnimation(
-                mediaKey = mediaId,
-                artworkUrl = artworkUrl,
-                enabled = coverFxEnabled && canvas == null,
+                mediaKey = "$mediaId#$coverIndex",
+                artworkUrl = displayUrl,
+                enabled = coverFxEnabled && !showCanvas,
                 active = isPlaying,
                 modifier = Modifier.fillMaxSize(),
             )

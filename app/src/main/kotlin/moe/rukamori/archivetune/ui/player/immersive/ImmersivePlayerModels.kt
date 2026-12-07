@@ -32,6 +32,7 @@ data class ImmersivePlayerUiModel(
     val albumId: String?,
     val sourceTitle: String,
     val artworkUrl: String?,
+    val albumArtworkUrl: String? = null,
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val canSkipPrevious: Boolean,

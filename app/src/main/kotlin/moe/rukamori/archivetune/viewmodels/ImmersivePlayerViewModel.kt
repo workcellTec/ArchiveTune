@@ -9,6 +9,7 @@ package moe.rukamori.archivetune.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import moe.rukamori.archivetune.db.MusicDatabase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -36,6 +37,7 @@ import javax.inject.Inject
 class ImmersivePlayerViewModel @Inject constructor(
     private val repository: ImmersivePlayerRepository,
     private val observePlayer: ObserveImmersivePlayerUseCase,
+    private val database: MusicDatabase,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ImmersivePlayerScreenState>(ImmersivePlayerScreenState.Loading)
     val state = mutableState.asStateFlow()
@@ -45,6 +47,7 @@ class ImmersivePlayerViewModel @Inject constructor(
 
     private var latestData: ImmersivePlayerData? = null
     private var latestCanvas: ResolvedCanvas? = null
+    private var latestCovers: Pair<String, List<String>>? = null
 
     init {
         viewModelScope.launch {
@@ -84,6 +87,30 @@ class ImmersivePlayerViewModel @Inject constructor(
                     }
                     latestData?.takeIf { it.metadata.id == data.metadata.id }?.let(::publish)
                 }
+        }
+        viewModelScope.launch {
+            observePlayer().distinctUntilChangedBy { it?.metadata?.id }.collectLatest { data ->
+                if (data == null) {
+                    latestCovers = null
+                    return@collectLatest
+                }
+                val artistId = data.metadata.artists.firstOrNull { !it.id.isNullOrBlank() }?.id
+                val covers =
+                    if (artistId == null) {
+                        emptyList()
+                    } else {
+                        try {
+                            database.artistAlbumCovers(artistId, data.metadata.album?.id)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Timber.w(error, "Immersive player extra covers failed")
+                            emptyList()
+                        }
+                    }
+                latestCovers = data.metadata.id to covers
+                latestData?.takeIf { it.metadata.id == data.metadata.id }?.let(::publish)
+            }
         }
         viewModelScope.launch {
             repository.observeProgress().collect { progress ->
@@ -163,7 +190,10 @@ class ImmersivePlayerViewModel @Inject constructor(
     private fun publish(data: ImmersivePlayerData) {
         val old = currentModel()
         val canvas = latestCanvas?.takeIf { it.mediaId == data.metadata.id }?.video
-        val mapped = observePlayer.map(data, canvas)
+        val mapped =
+            observePlayer.map(data, canvas).copy(
+                extraCovers = latestCovers?.takeIf { it.first == data.metadata.id }?.second.orEmpty(),
+            )
         val model =
             if (old?.mediaId == mapped.mediaId) {
                 mapped.copy(

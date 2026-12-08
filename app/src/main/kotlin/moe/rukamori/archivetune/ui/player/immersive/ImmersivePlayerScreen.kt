@@ -269,6 +269,7 @@ private fun ImmersivePortrait(
                 onAction = onAction,
                 artworkUrl = model.artworkUrl,
                 albumArtworkUrl = model.albumArtworkUrl,
+                extraCovers = model.extraCovers,
                 canvas = model.canvas,
                 isPlaying = model.isPlaying,
                 artWidth = maxWidth,
@@ -348,6 +349,7 @@ private fun ImmersiveLandscape(
                 onAction = onAction,
                 artworkUrl = model.artworkUrl,
                 albumArtworkUrl = model.albumArtworkUrl,
+                extraCovers = model.extraCovers,
                 canvas = model.canvas,
                 isPlaying = model.isPlaying,
                 artWidth = artWidth,
@@ -419,6 +421,7 @@ internal fun ImmersiveBackdrop(
     onAction: (ImmersivePlayerAction) -> Unit,
     artworkUrl: String?,
     albumArtworkUrl: String?,
+    extraCovers: List<String>,
     canvas: CanvasVideo?,
     isPlaying: Boolean,
     artWidth: Dp,
@@ -431,13 +434,17 @@ internal fun ImmersiveBackdrop(
     val (coverFxEnabled) = rememberPreference(TornArtworkTransitionKey, defaultValue = true)
     // What the cover can be during this song: the animated cover, the song's still and the album's still.
     val covers =
-        remember(canvas != null, artworkUrl, albumArtworkUrl) {
+        remember(canvas != null, artworkUrl, albumArtworkUrl, extraCovers) {
             buildList {
                 if (canvas != null) add(BackdropCover.Animated)
                 artworkUrl?.takeIf(String::isNotBlank)?.let { add(BackdropCover.Still(it)) }
                 albumArtworkUrl
                     ?.takeIf { it.isNotBlank() && !artworkUrl.isSameCoverAs(it) }
                     ?.let { add(BackdropCover.Still(it)) }
+                extraCovers.forEach { url ->
+                    val known = filterIsInstance<BackdropCover.Still>().any { it.url.isSameCoverAs(url) }
+                    if (url.isNotBlank() && !known) add(BackdropCover.Still(url))
+                }
             }
         }
     var coverIndex by remember(covers) { mutableIntStateOf(0) }

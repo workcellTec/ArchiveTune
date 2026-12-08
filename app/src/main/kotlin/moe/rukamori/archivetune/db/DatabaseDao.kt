@@ -672,6 +672,25 @@ interface DatabaseDao {
         previewSize: Int = 6,
     ): Flow<List<Album>>
 
+    /** Covers of the other albums of an artist that are in the library, for the player's cover rotation. */
+    @Query(
+        """
+        SELECT DISTINCT album.thumbnailUrl
+        FROM album_artist_map
+            JOIN album ON album.id = album_artist_map.albumId
+        WHERE album_artist_map.artistId = :artistId
+            AND album.thumbnailUrl IS NOT NULL
+            AND album.thumbnailUrl != ''
+            AND album.id != COALESCE(:currentAlbumId, '')
+        LIMIT :limit
+    """,
+    )
+    suspend fun artistAlbumCovers(
+        artistId: String,
+        currentAlbumId: String?,
+        limit: Int = 6,
+    ): List<String>
+
     @Query("SELECT sum(count) from playCount WHERE song = :songId")
     fun getLifetimePlayCount(songId: String?): Flow<Int>
 

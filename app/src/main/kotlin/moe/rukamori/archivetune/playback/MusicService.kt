@@ -7376,7 +7376,34 @@ class MusicService :
         widgetUpdater.updateProgressTracking()
     }
 
+    private val prefetchedArtworkUrls: MutableSet<String> =
+        java.util.Collections.newSetFromMap(
+            object : LinkedHashMap<String, Boolean>(32, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > PREFETCHED_ARTWORK_MEMORY
+            },
+        )
+
+    /** Loads the covers of the next queue items into Coil's caches so the player never shows an empty cover on skip. */
+    private fun prefetchUpcomingArtwork() {
+        if (player.mediaItemCount == 0) return
+        val timeline = player.currentTimeline
+        val start = player.currentMediaItemIndex
+        var index = start
+        val loader = coil3.SingletonImageLoader.get(this)
+        repeat(UPCOMING_ARTWORK_COUNT) {
+            index = timeline.getNextWindowIndex(index, player.repeatMode, player.shuffleModeEnabled)
+            if (index == C.INDEX_UNSET || index == start || index !in 0 until player.mediaItemCount) return
+            val item = player.getMediaItemAt(index)
+            val url = (item.metadata?.thumbnailUrl ?: item.mediaMetadata.artworkUri?.toString())?.trim()
+            if (url.isNullOrBlank() || !prefetchedArtworkUrls.add(url)) return@repeat
+            moe.rukamori.archivetune.ui.player
+                .offlineArtworkImageRequest(this, url)
+                ?.let(loader::enqueue)
+        }
+    }
+
     private fun updateNextStreamPreload() {
+        prefetchUpcomingArtwork()
         val configuration = playbackPreloadConfiguration
         if (configuration == null || !configuration.enabled || player.playbackState != Player.STATE_READY) {
             nextStreamPreloader.cancel()
@@ -9335,6 +9362,8 @@ class MusicService :
     }
 
     companion object {
+        private const val UPCOMING_ARTWORK_COUNT = 5
+        private const val PREFETCHED_ARTWORK_MEMORY = 24
         private const val WIDGET_SLEEP_TIMER_MINUTES = 30
         internal fun shouldStopServiceOnTaskRemoved(
             stopMusicOnTaskClearEnabled: Boolean,

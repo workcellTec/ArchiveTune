@@ -1284,6 +1284,7 @@ class MusicService :
             SwappableLocalPlayer(
                 buildLocalExoPlayer().apply {
                     addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
+                    addAnalyticsListener(PlaybackGlitchLogger("main"))
                 },
             ).apply {
                 addListener(audioEffectPlayerListener)
@@ -3045,6 +3046,7 @@ class MusicService :
     ) {
         syncCrossfadePlayerConfiguration(target, source)
         target.addAnalyticsListener(PlaybackStatsListener(false, this))
+        target.addAnalyticsListener(PlaybackGlitchLogger("crossfade"))
     }
 
     private fun releaseCrossfadePlayer(retired: ExoPlayer) {

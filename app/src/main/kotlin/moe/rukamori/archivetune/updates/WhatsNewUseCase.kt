@@ -149,12 +149,13 @@ class WhatsNewUseCase @Inject constructor(
         val whitespace = Regex("\\s+")
         val excludedSection = Regex("\\b(contributors?|credits?|acknowledg\\w*|dependencies|internal|refactors?|maintenance|workflows?|assets|pull requests?|referenced issues|resolved and referenced issues)\\b|full changelog|download links?")
         val metadata = Regex("^(contributors?|related|pull requests?|issues?|https?://|#\\d+\\b)", RegexOption.IGNORE_CASE)
-        val fixHeading = Regex("\\b(fix(?:es|ed)?|bugs?|resolved)\\b")
-        val improvementHeading = Regex("\\b(improvements?|enhancements?|performance|stability|optimizations?)\\b")
-        val featureHeading = Regex("\\b(features?|additions?)\\b")
-        val highlightsHeading = Regex("\\bhighlights\\b|what[’']s new")
-        val fixChange = Regex("^(fix(?:ed|es)?|correct(?:ed|s)?|resolve[ds]?|prevent(?:ed|s)?|eliminate[ds]?|repair(?:ed|s)?|restore[ds]?)\\b", RegexOption.IGNORE_CASE)
-        val improvementChange = Regex("^(improve[ds]?|enhance[ds]?|optimize[ds]?|refine[ds]?|update[ds]?|reduce[ds]?|simplif(?:y|ied)|unif(?:y|ied)|harden(?:ed)?|rework(?:ed)?)\\b", RegexOption.IGNORE_CASE)
-        val featureChange = Regex("^(add(?:ed|s)?|introduce[ds]?|integrate[ds]?|enable[ds]?|new|support(?:ed|s)?)\\b", RegexOption.IGNORE_CASE)
+        // English headings from upstream releases plus the Portuguese ones of the Perfect Music builds.
+        val fixHeading = Regex("\\b(fix(?:es|ed)?|bugs?|resolved)\\b|\\bcorre[çc][õo]es\\b|\\bcorre[çc][ãa]o\\b|\\bcorrigid")
+        val improvementHeading = Regex("\\b(improvements?|enhancements?|performance|stability|optimizations?)\\b|\\bmelhorias?\\b|\\bdesempenho\\b")
+        val featureHeading = Regex("\\b(features?|additions?)\\b|\\bnovidades\\b|\\brecursos?\\b")
+        val highlightsHeading = Regex("\\bhighlights\\b|what[’']s new|\\bdestaques\\b|o que mudou")
+        val fixChange = Regex("^((fix(?:ed|es)?|correct(?:ed|s)?|resolve[ds]?|prevent(?:ed|s)?|eliminate[ds]?|repair(?:ed|s)?|restore[ds]?)\\b|corrigid[oa]s?\\b|corrige\\b|resolvid[oa]s?\\b|consertad[oa]s?\\b)", RegexOption.IGNORE_CASE)
+        val improvementChange = Regex("^((improve[ds]?|enhance[ds]?|optimize[ds]?|refine[ds]?|update[ds]?|reduce[ds]?|simplif(?:y|ied)|unif(?:y|ied)|harden(?:ed)?|rework(?:ed)?)\\b|melhorad[oa]s?\\b|melhoria\\b|otimizad[oa]s?\\b|ajustad[oa]s?\\b)", RegexOption.IGNORE_CASE)
+        val featureChange = Regex("^((add(?:ed|s)?|introduce[ds]?|integrate[ds]?|enable[ds]?|new|support(?:ed|s)?)\\b|nov[oa]s?\\b|adicionad[oa]s?\\b)", RegexOption.IGNORE_CASE)
     }
 }

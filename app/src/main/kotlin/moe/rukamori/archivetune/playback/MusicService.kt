@@ -4483,6 +4483,29 @@ class MusicService :
         queueTitle = snapshot.title
     }
 
+    /**
+     * Songs in the vibe of the current one (the YouTube Music radio), without touching the queue.
+     * Used by the long-press list of the "Vibe" chip.
+     */
+    suspend fun vibeSuggestions(limit: Int): List<MediaItem> {
+        val metadata = player.currentMetadata ?: return emptyList()
+        if (metadata.isPodcast || isCurrentPlaybackItemLocal(metadata)) return emptyList()
+        val queue = YouTubeQueue(WatchEndpoint(videoId = metadata.id), followAutomixPreview = true)
+        return withContext(Dispatchers.IO) {
+            val hideExplicit = dataStore.get(HideExplicitKey, false)
+            val hideVideo = dataStore.get(HideVideoKey, false)
+            val picked = LinkedHashMap<String, MediaItem>()
+            suspend fun take(items: List<MediaItem>) {
+                items.filterPlaybackContent(hideExplicit, hideVideo).forEach { item ->
+                    if (item.mediaId != metadata.id && picked.size < limit) picked.putIfAbsent(item.mediaId, item)
+                }
+            }
+            take(queue.getInitialStatus().items)
+            if (picked.size < limit && queue.hasNextPage()) take(queue.nextPage())
+            picked.values.toList()
+        }
+    }
+
     private fun clearVibe() {
         vibeSnapshot = null
         vibeState.value = VibeState.Off

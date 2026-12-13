@@ -1579,9 +1579,21 @@
     <string name="sync_last_played_desc">Show the song last played on another device in the mini player when you open the app.</string>
     <string name="vibe_chip">Vibe</string>
     <string name="vibe_chip_on">Vibe on</string>
-    <string name="vibe_chip_description">Play songs in the vibe of this one</string>
+    <string name="vibe_chip_description">Vibe: tap to play songs in the vibe of this one, hold to see them</string>
     <string name="vibe_on_toast">Vibe on · next songs in the style of %1$s</string>
     <string name="vibe_off_toast">Vibe off · back to the previous queue</string>
     <string name="vibe_failed_toast">Couldn\'t start the vibe right now</string>
+    <string name="vibe_list_title">In the vibe of %1$s</string>
+    <string name="vibe_list_subtitle">Tap the covers to pick what plays next</string>
+    <string name="vibe_list_play_next">Play next</string>
+    <string name="vibe_list_play_next_count">Play next (%1$d)</string>
+    <string name="vibe_list_pick">Pick %1$s</string>
+    <string name="vibe_list_unpick">Unpick %1$s</string>
+    <string name="vibe_list_empty">No similar songs found right now</string>
+    <string name="vibe_list_failed">Couldn\'t load the songs right now</string>
+    <plurals name="vibe_list_added">
+        <item quantity="one">%1$d song will play next</item>
+        <item quantity="other">%1$d songs will play next</item>
+    </plurals>
     <string name="skip_silence_dev_description">May cut parts of songs because it misdetects silence</string>
 </resources>

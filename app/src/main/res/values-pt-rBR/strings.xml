@@ -1589,9 +1589,22 @@
     <string name="sync_last_played_desc">Mostra no mini player a última música tocada em outro dispositivo ao abrir o app.</string>
     <string name="vibe_chip">Vibe</string>
     <string name="vibe_chip_on">Vibe ligada</string>
-    <string name="vibe_chip_description">Tocar músicas na vibe desta</string>
+    <string name="vibe_chip_description">Vibe: toque para tocar músicas na vibe desta, segure para ver as músicas</string>
     <string name="vibe_on_toast">Vibe ligada · próximas no estilo de %1$s</string>
     <string name="vibe_off_toast">Vibe desligada · volta para a fila anterior</string>
     <string name="vibe_failed_toast">Não deu para ligar a vibe agora</string>
+    <string name="vibe_list_title">Na vibe de %1$s</string>
+    <string name="vibe_list_subtitle">Toque nas capas para escolher o que toca em seguida</string>
+    <string name="vibe_list_play_next">Tocar em seguida</string>
+    <string name="vibe_list_play_next_count">Tocar em seguida (%1$d)</string>
+    <string name="vibe_list_pick">Escolher %1$s</string>
+    <string name="vibe_list_unpick">Tirar %1$s</string>
+    <string name="vibe_list_empty">Não achei músicas parecidas agora</string>
+    <string name="vibe_list_failed">Não deu para carregar as músicas agora</string>
+    <plurals name="vibe_list_added">
+        <item quantity="one">%1$d música vai tocar em seguida</item>
+        <item quantity="many">%1$d músicas vão tocar em seguida</item>
+        <item quantity="other">%1$d músicas vão tocar em seguida</item>
+    </plurals>
     <string name="skip_silence_dev_description">Pode cortar pedaços da música porque detecta mal o silêncio</string>
 </resources>

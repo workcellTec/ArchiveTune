@@ -121,9 +121,13 @@ jobs:
           case "$APK" in
             *personal*)
               TAG="v${{ steps.version.outputs.name }}"
+              # Notes: the commit body (Markdown with "## Correções" / "## Novidades", which the
+              # app's Novidades screen turns into highlights), or the subject when there is no body.
+              NOTES="$(git log -1 --pretty=%b | sed '/^Co-Authored-By:/Id')"
+              [ -n "$(printf '%s' "$NOTES" | tr -d '[:space:]')" ] || NOTES="$(git log -1 --pretty=%s)"
               gh release create "$TAG" "$APK" --target "$GITHUB_SHA" \
                 --title "Perfect Music $TAG" \
-                --notes "$(git log -1 --pretty=%s)" || true
+                --notes "$NOTES" || true
               # Keep only the 5 newest versioned releases.
               gh release list --limit 100 --json tagName,createdAt \
                 --jq '[.[] | select(.tagName | test("-p\\.[0-9]+$"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \

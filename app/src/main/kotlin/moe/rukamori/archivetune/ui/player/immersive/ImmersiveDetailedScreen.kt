@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -61,8 +62,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -247,6 +250,15 @@ private fun DetailedBody(
             }
         message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
+    var vibeListOpen by remember { mutableStateOf(false) }
+    if (vibeListOpen && connection != null) {
+        VibeSuggestionsSheet(
+            connection = connection,
+            seedId = model.mediaId,
+            seedTitle = model.title,
+            onDismiss = { vibeListOpen = false },
+        )
+    }
     Column(
         modifier = modifier,
         verticalArrangement = if (compact) Arrangement.SpaceEvenly else Arrangement.Bottom,
@@ -283,6 +295,7 @@ private fun DetailedBody(
                             if (vibe is VibeState.On) Toast.makeText(context, R.string.vibe_off_toast, Toast.LENGTH_SHORT).show()
                             connection?.toggleVibe()
                         },
+                        onLongClick = { vibeListOpen = true },
                     )
                 }
             }
@@ -333,12 +346,14 @@ private fun DetailedBody(
     }
 }
 
-/** "Vibe" chip beside the artist: glass pill when off, solid white pill when the song radio is on. */
+/** "Vibe" chip beside the artist: tap toggles the song radio, long-press lists the songs in its vibe. */
 @Composable
 private fun VibeChip(
     state: VibeState,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val on = state is VibeState.On
     val loading = state is VibeState.Loading
     val content = if (on) Color(0xFF262626) else DetailedContent
@@ -360,7 +375,13 @@ private fun VibeChip(
                     1.dp,
                     Brush.linearGradient(listOf(Color.White.copy(alpha = if (on) 0f else 0.42f), Color.White.copy(alpha = if (on) 0f else 0.04f))),
                     CircleShape,
-                ).clickable(enabled = !loading, onClick = onClick)
+                ).combinedClickable(
+                    onClick = { if (!loading) onClick() },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    },
+                )
                 .padding(start = 7.dp, end = 10.dp),
     ) {
         if (loading) {

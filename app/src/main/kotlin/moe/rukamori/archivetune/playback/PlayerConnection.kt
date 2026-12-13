@@ -276,6 +276,8 @@ class PlayerConnection(
         service.toggleVibe()
     }
 
+    suspend fun vibeSuggestions(limit: Int): List<MediaItem> = service.vibeSuggestions(limit)
+
     fun playNext(item: MediaItem) = playNext(listOf(item))
 
     fun playNext(items: List<MediaItem>) {

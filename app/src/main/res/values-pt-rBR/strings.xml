@@ -1587,4 +1587,11 @@
     <string name="play_now">Tocar agora</string>
     <string name="sync_last_played">Sincronizar última música</string>
     <string name="sync_last_played_desc">Mostra no mini player a última música tocada em outro dispositivo ao abrir o app.</string>
+    <string name="vibe_chip">Vibe</string>
+    <string name="vibe_chip_on">Vibe ligada</string>
+    <string name="vibe_chip_description">Tocar músicas na vibe desta</string>
+    <string name="vibe_on_toast">Vibe ligada · próximas no estilo de %1$s</string>
+    <string name="vibe_off_toast">Vibe desligada · volta para a fila anterior</string>
+    <string name="vibe_failed_toast">Não deu para ligar a vibe agora</string>
+    <string name="skip_silence_dev_description">Pode cortar pedaços da música porque detecta mal o silêncio</string>
 </resources>

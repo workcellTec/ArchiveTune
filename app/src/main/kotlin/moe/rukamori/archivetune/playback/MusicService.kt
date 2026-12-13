@@ -574,6 +574,8 @@ class MusicService :
     private var initialQueueJob: Job? = null
     val queueRecommendations = MutableStateFlow(QueueRecommendations())
     var queueTitle: String? = null
+    val vibeState = MutableStateFlow<VibeState>(VibeState.Off)
+    private var vibeSnapshot: VibeSnapshot? = null
     private var blockedArtistIds: Set<String> = emptySet()
     private val dislikeStore by lazy { DislikeStore(dataStore) }
     @Volatile
@@ -4146,6 +4148,7 @@ class MusicService :
             }
             return
         }
+        clearVibe()
         if (playWhenReady) {
             cancelIdleStop()
             ensureForegroundPlaybackService()
@@ -4354,18 +4357,30 @@ class MusicService :
         return DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis())
     }
 
-    fun startRadioSeamlessly() {
+    /**
+     * Swaps the upcoming queue for the YouTube Music radio of the current song.
+     * [onApplied] receives the upcoming items that were replaced; [onFailed] runs when the radio
+     * could not be applied (blocked, unsupported, cancelled or failed to load).
+     */
+    fun startRadioSeamlessly(
+        onApplied: ((replacedUpcoming: List<MediaItem>) -> Unit)? = null,
+        onFailed: (() -> Unit)? = null,
+    ) {
         val joined = togetherSessionState.value as? moe.rukamori.archivetune.together.TogetherSessionState.Joined
         if (!isTogetherApplyingRemote() && joined?.role is moe.rukamori.archivetune.together.TogetherRole.Guest) {
             if (!joined.roomState.settings.allowGuestsToControlPlayback) {
                 showTogetherNotice(getString(R.string.not_allowed), key = "GUEST_RADIO_DISABLED")
-                return
+            } else {
+                showTogetherNotice(getString(R.string.not_allowed), key = "GUEST_RADIO_UNSUPPORTED")
             }
-            showTogetherNotice(getString(R.string.not_allowed), key = "GUEST_RADIO_UNSUPPORTED")
+            onFailed?.invoke()
             return
         }
-        val metadata = player.currentMetadata ?: return
-        if (metadata.isPodcast || isCurrentPlaybackItemLocal(metadata)) return
+        val metadata = player.currentMetadata
+        if (metadata == null || metadata.isPodcast || isCurrentPlaybackItemLocal(metadata)) {
+            onFailed?.invoke()
+            return
+        }
         initialQueueJob?.cancel()
         cancelInfiniteQueueBootstrap()
         queuePageJob?.cancel()
@@ -4377,6 +4392,7 @@ class MusicService :
         val seedEntry = player.currentMediaItem?.queueEntryId
         queueRecommendations.value = QueueRecommendations(loading = true)
         recommendationRequest = scope.launch {
+            var applied = false
             try {
                 val queue = YouTubeQueue(WatchEndpoint(videoId = metadata.id), followAutomixPreview = true)
                 val status = withContext(Dispatchers.IO) {
@@ -4392,6 +4408,8 @@ class MusicService :
                 val currentUid = queuePlayer.currentTimeline.getWindow(queuePlayer.currentMediaItemIndex, Timeline.Window()).uid
                 val current = windows.indexOfFirst { it.uid == currentUid }
                 val future = windows.drop(current + 1)
+                onApplied?.invoke(future.map { it.mediaItem })
+                applied = true
                 removeQueueWindows(queuePlayer, future)
                 val items = status.items.filterNot { it.mediaId == metadata.id }
                 appendRecommendations(items)
@@ -4405,12 +4423,69 @@ class MusicService :
                 Timber.e(error, "Failed to start radio")
                 if (generation == recommendationGeneration) queueRecommendations.value = QueueRecommendations(failed = true)
             } finally {
+                if (!applied) onFailed?.invoke()
                 if (generation == recommendationGeneration) {
                     recommendationRequest = null
                     queueRecommendations.value = queueRecommendations.value.copy(loading = false)
                 }
             }
         }
+    }
+
+    /** "Vibe" chip of the player: turns the song radio on, or off restoring the queue it replaced. */
+    fun toggleVibe() {
+        when (vibeState.value) {
+            VibeState.Off -> startVibe()
+            is VibeState.On -> stopVibe()
+            is VibeState.Loading -> Unit
+        }
+    }
+
+    private fun startVibe() {
+        val metadata = player.currentMetadata ?: return
+        val previousQueue = currentQueue
+        val previousTitle = queueTitle
+        vibeState.value = VibeState.Loading(metadata.id)
+        startRadioSeamlessly(
+            onApplied = { replaced ->
+                if (vibeSnapshot == null) vibeSnapshot = VibeSnapshot(replaced, previousQueue, previousTitle)
+                vibeState.value = VibeState.On(metadata.id, metadata.title)
+            },
+            onFailed = {
+                if (vibeState.value is VibeState.Loading) {
+                    vibeState.value = VibeState.Off
+                    // The radio cleared the queue source before loading; give it back so paging keeps working.
+                    if (currentQueue === EmptyQueue) {
+                        currentQueue = previousQueue
+                        queueTitle = previousTitle
+                    }
+                }
+            },
+        )
+    }
+
+    private fun stopVibe() {
+        val snapshot = vibeSnapshot
+        clearVibe()
+        if (snapshot == null || isTogetherGuestSession()) return
+        cancelInfiniteQueueBootstrap()
+        queuePageJob?.cancel()
+        queuePageJob = null
+        resetQueueRecommendations()
+        val queuePlayer = queueEditPlayer()
+        val windows = queuePlayer.getQueueWindows()
+        val currentUid = queuePlayer.currentTimeline.getWindow(queuePlayer.currentMediaItemIndex, Timeline.Window()).uid
+        val current = windows.indexOfFirst { it.uid == currentUid }
+        if (current < 0) return
+        removeQueueWindows(queuePlayer, windows.drop(current + 1))
+        if (snapshot.upcoming.isNotEmpty()) appendRecommendations(snapshot.upcoming)
+        currentQueue = snapshot.queue
+        queueTitle = snapshot.title
+    }
+
+    private fun clearVibe() {
+        vibeSnapshot = null
+        vibeState.value = VibeState.Off
     }
 
     fun clearAutomix() {

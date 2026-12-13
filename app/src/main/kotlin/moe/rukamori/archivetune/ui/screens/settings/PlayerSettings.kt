@@ -185,7 +185,7 @@ fun PlayerSettings(navController: NavController) {
             PermanentShuffleKey,
             defaultValue = false,
         )
-    val (skipSilence, onSkipSilenceChange) =
+    val (_, onSkipSilenceChange) =
         rememberPreference(
             SkipSilenceKey,
             defaultValue = false,
@@ -458,16 +458,6 @@ fun PlayerSettings(navController: NavController) {
                         icon = { Icon(painterResource(R.drawable.image), null) },
                         checked = tornArtwork,
                         onCheckedChange = onTornArtworkChange,
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.skip_silence)) },
-                        icon = { Icon(painterResource(R.drawable.fast_forward), null) },
-                        checked = skipSilence,
-                        onCheckedChange = onSkipSilenceChange,
-                        isEnabled = !audioOffload,
                     )
                 }
 

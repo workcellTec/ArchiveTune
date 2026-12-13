@@ -270,6 +270,12 @@ class PlayerConnection(
         service.startRadioSeamlessly()
     }
 
+    val vibeState = service.vibeState
+
+    fun toggleVibe() {
+        service.toggleVibe()
+    }
+
     fun playNext(item: MediaItem) = playNext(listOf(item))
 
     fun playNext(items: List<MediaItem>) {

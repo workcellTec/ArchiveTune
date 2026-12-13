@@ -7,6 +7,7 @@
 
 package moe.rukamori.archivetune.ui.player.immersive
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,10 +47,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -73,6 +79,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.media3.common.Player
 import moe.rukamori.archivetune.LocalPlayerConnection
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.playback.VibeState
 import moe.rukamori.archivetune.extensions.toggleRepeatMode
 import moe.rukamori.archivetune.ui.component.ListDialog
 import moe.rukamori.archivetune.ui.player.LocalCoverFxState
@@ -225,6 +232,21 @@ private fun DetailedBody(
     val artistText = remember(model.artists) { model.artists.joinToString(separator = " • ") { it.name } }
     val disliked = rememberCurrentDisliked()
     val connection = LocalPlayerConnection.current
+    val context = LocalContext.current
+    val vibe by (connection?.vibeState ?: remember { kotlinx.coroutines.flow.MutableStateFlow<VibeState>(VibeState.Off) }).collectAsState()
+    var lastVibe by remember { mutableStateOf(vibe) }
+    LaunchedEffect(vibe) {
+        val before = lastVibe
+        lastVibe = vibe
+        if (before !is VibeState.Loading) return@LaunchedEffect
+        val message =
+            when (val now = vibe) {
+                is VibeState.On -> context.getString(R.string.vibe_on_toast, now.seedTitle)
+                VibeState.Off -> context.getString(R.string.vibe_failed_toast)
+                is VibeState.Loading -> null
+            }
+        message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
     Column(
         modifier = modifier,
         verticalArrangement = if (compact) Arrangement.SpaceEvenly else Arrangement.Bottom,
@@ -241,14 +263,28 @@ private fun DetailedBody(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.basicMarquee().clickable(enabled = model.albumId != null) { onAction(ImmersivePlayerAction.OpenAlbum) },
                 )
-                Text(
-                    text = artistText,
-                    color = DetailedSecondary,
-                    fontSize = if (compact) 14.sp else 17.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.basicMarquee().clickable(enabled = model.artists.any { !it.id.isNullOrBlank() }) { onAction(ImmersivePlayerAction.OpenArtists) },
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = artistText,
+                        color = DetailedSecondary,
+                        fontSize = if (compact) 14.sp else 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier =
+                            Modifier
+                                .weight(1f, fill = false)
+                                .basicMarquee()
+                                .clickable(enabled = model.artists.any { !it.id.isNullOrBlank() }) { onAction(ImmersivePlayerAction.OpenArtists) },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    VibeChip(
+                        state = vibe,
+                        onClick = {
+                            if (vibe is VibeState.On) Toast.makeText(context, R.string.vibe_off_toast, Toast.LENGTH_SHORT).show()
+                            connection?.toggleVibe()
+                        },
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassCircle(size = 32.dp, emphasized = disliked, onClick = { connection?.toggleDislike() }) {
@@ -294,6 +330,52 @@ private fun DetailedBody(
         Spacer(Modifier.height(if (compact) 2.dp else 18.dp))
         DetailedTransport(model = model, compact = compact, onAction = onAction)
         Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
+    }
+}
+
+/** "Vibe" chip beside the artist: glass pill when off, solid white pill when the song radio is on. */
+@Composable
+private fun VibeChip(
+    state: VibeState,
+    onClick: () -> Unit,
+) {
+    val on = state is VibeState.On
+    val loading = state is VibeState.Loading
+    val content = if (on) Color(0xFF262626) else DetailedContent
+    val fill =
+        if (on) {
+            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.96f), Color.White.copy(alpha = 0.82f)))
+        } else {
+            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.08f)))
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier =
+            Modifier
+                .height(24.dp)
+                .clip(CircleShape)
+                .background(fill)
+                .border(
+                    1.dp,
+                    Brush.linearGradient(listOf(Color.White.copy(alpha = if (on) 0f else 0.42f), Color.White.copy(alpha = if (on) 0f else 0.04f))),
+                    CircleShape,
+                ).clickable(enabled = !loading, onClick = onClick)
+                .padding(start = 7.dp, end = 10.dp),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(color = content, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
+        } else {
+            Icon(painterResource(R.drawable.v12_vibe), stringResource(R.string.vibe_chip_description), tint = content, modifier = Modifier.size(14.dp))
+        }
+        Text(
+            text = stringResource(if (on) R.string.vibe_chip_on else R.string.vibe_chip),
+            color = content,
+            fontSize = 11.5.sp,
+            lineHeight = 14.sp,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 

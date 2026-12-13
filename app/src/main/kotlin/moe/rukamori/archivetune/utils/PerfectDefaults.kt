@@ -19,6 +19,8 @@ import moe.rukamori.archivetune.constants.OnboardingCompletedKey
 
 object PerfectDefaults {
     private val AppliedKey = booleanPreferencesKey("perfect_defaults_applied")
+    private val SkipSilenceOffKey = booleanPreferencesKey("perfect_skip_silence_off_v1")
+    private val SkipSilenceKey = booleanPreferencesKey("skipSilence")
 
     /** Só estilo e reprodução: nada de contas, chaves, históricos ou dados pessoais. */
     private val defaults: List<Preferences.Pair<*>> =
@@ -28,7 +30,7 @@ object PerfectDefaults {
         booleanPreferencesKey("preloadNextSong") to true,
         booleanPreferencesKey("crossfadeEnabled") to true,
         booleanPreferencesKey("audioOffload") to false,
-        booleanPreferencesKey("skipSilence") to true,
+        booleanPreferencesKey("skipSilence") to false,
         booleanPreferencesKey("audioNormalization") to false,
         booleanPreferencesKey("usbBitPerfect") to false,
         booleanPreferencesKey("permanentShuffle") to true,
@@ -78,15 +80,23 @@ object PerfectDefaults {
     /**
      * Instalações novas recebem os padrões; quem já usa o app só é marcado, sem ter nada
      * sobrescrito. Depois disso tudo continua editável nas configurações.
+     *
+     * Correção única: o "Pular silêncio" cortava pedaços das músicas e vinha ligado de
+     * fábrica, então é desligado uma vez para todo mundo (agora fica nas opções de desenvolvedor).
      */
     suspend fun applyIfNeeded(context: Context) {
         val current = context.dataStore.data.first()
-        if (current[AppliedKey] == true) return
+        if (current[AppliedKey] == true && current[SkipSilenceOffKey] == true) return
         val freshInstall =
-            current[OnboardingCompletedKey] != true && (current[LaunchCountKey] ?: 0) <= 0
+            current[AppliedKey] != true &&
+                current[OnboardingCompletedKey] != true && (current[LaunchCountKey] ?: 0) <= 0
         context.dataStore.edit { preferences ->
             if (freshInstall) {
                 preferences.putAll(*defaults.toTypedArray())
+            }
+            if (preferences[SkipSilenceOffKey] != true) {
+                preferences[SkipSilenceKey] = false
+                preferences[SkipSilenceOffKey] = true
             }
             preferences[AppliedKey] = true
         }

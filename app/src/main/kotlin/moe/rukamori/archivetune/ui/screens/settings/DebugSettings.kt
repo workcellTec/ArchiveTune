@@ -39,9 +39,11 @@ import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.LocalPlayerAwareWindowInsets
 import moe.rukamori.archivetune.LocalPlayerConnection
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.constants.AudioOffload
 import moe.rukamori.archivetune.constants.DevShowDiscordDebugKey
 import moe.rukamori.archivetune.constants.DevShowNerdStatsKey
 import moe.rukamori.archivetune.constants.ShowCodecOnPlayerKey
+import moe.rukamori.archivetune.constants.SkipSilenceKey
 import moe.rukamori.archivetune.ui.component.IconButton
 import moe.rukamori.archivetune.ui.component.PreferenceEntry
 import moe.rukamori.archivetune.ui.component.PreferenceGroup
@@ -68,6 +70,18 @@ fun DebugSettings(navController: NavController) {
     val (showCodecOnPlayer, onShowCodecOnPlayerChange) =
         rememberPreference(
             key = ShowCodecOnPlayerKey,
+            defaultValue = false,
+        )
+
+    val (skipSilence, onSkipSilenceChange) =
+        rememberPreference(
+            key = SkipSilenceKey,
+            defaultValue = false,
+        )
+
+    val (audioOffload, _) =
+        rememberPreference(
+            key = AudioOffload,
             defaultValue = false,
         )
 
@@ -160,6 +174,17 @@ fun DebugSettings(navController: NavController) {
                             icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
                             checked = showCodecOnPlayer,
                             onCheckedChange = onShowCodecOnPlayerChange,
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.skip_silence)) },
+                            description = stringResource(R.string.skip_silence_dev_description),
+                            icon = { Icon(painterResource(R.drawable.fast_forward), null) },
+                            checked = skipSilence,
+                            onCheckedChange = onSkipSilenceChange,
+                            isEnabled = !audioOffload,
                         )
                     }
 

@@ -47,11 +47,11 @@ data class VideoShareScene(
 class VideoShareRenderer(
     private val scene: VideoShareScene,
 ) {
-    private val style = Style.of(scene.style)
+    private val spec = Style.of(scene.style)
     private val blurredCover = blurredBackground(scene.cover)
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val lyricPaint = textPaint(style.textSize, Typeface.DEFAULT_BOLD)
+    private val lyricPaint = textPaint(spec.textSize, Typeface.DEFAULT_BOLD)
     private val translationPaint = textPaint(TRANSLATION_SIZE, Typeface.DEFAULT)
     private val titlePaint = textPaint(TITLE_SIZE, Typeface.DEFAULT_BOLD)
     private val artistPaint = textPaint(ARTIST_SIZE, Typeface.DEFAULT)
@@ -62,9 +62,9 @@ class VideoShareRenderer(
             shader =
                 LinearGradient(
                     0f,
-                    style.lyricsBox.top,
+                    spec.lyricsBox.top,
                     0f,
-                    style.lyricsBox.bottom,
+                    spec.lyricsBox.bottom,
                     intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
                     floatArrayOf(0f, FADE_TOP, FADE_BOTTOM, 1f),
                     Shader.TileMode.CLAMP,
@@ -214,14 +214,14 @@ class VideoShareRenderer(
         var y = 0f
         val tops =
             FloatArray(scene.lines.size) { index ->
-                y.also { y += lyricLayouts[index].height + translationHeight(index) + style.lineGap }
+                y.also { y += lyricLayouts[index].height + translationHeight(index) + spec.lineGap }
             }
         val scroll = tops[previous] + (tops[active] - tops[previous]) * eased
-        val box = style.lyricsBox
+        val box = spec.lyricsBox
         val saved = canvas.saveLayer(box, null)
         canvas.clipRect(box)
         scene.lines.forEachIndexed { index, line ->
-            val top = box.top + style.anchor + tops[index] - scroll
+            val top = box.top + spec.anchor + tops[index] - scroll
             val layout = lyricLayouts[index]
             if (top > box.bottom || top + layout.height + translationHeight(index) < box.top) return@forEachIndexed
             canvas.save()
@@ -294,8 +294,8 @@ class VideoShareRenderer(
         paint: TextPaint,
     ): StaticLayout =
         StaticLayout.Builder
-            .obtain(text, 0, text.length, TextPaint(paint), style.lyricsBox.width().toInt())
-            .setAlignment(if (style.centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
+            .obtain(text, 0, text.length, TextPaint(paint), spec.lyricsBox.width().toInt())
+            .setAlignment(if (spec.centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
             .setIncludePad(false)
             .build()
 

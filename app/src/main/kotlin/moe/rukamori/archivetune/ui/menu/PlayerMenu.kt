@@ -112,6 +112,7 @@ import moe.rukamori.archivetune.ui.component.MenuRowIcon
 import moe.rukamori.archivetune.ui.component.MenuRowTone
 import moe.rukamori.archivetune.ui.component.MenuSection
 import moe.rukamori.archivetune.ui.component.MenuSheetLayout
+import moe.rukamori.archivetune.ui.component.ShareVideoDialog
 import moe.rukamori.archivetune.ui.component.downloadAction
 import moe.rukamori.archivetune.ui.component.menuEntrance
 import moe.rukamori.archivetune.ui.component.rememberControlledSliderState
@@ -367,6 +368,17 @@ fun PlayerMenu(
     val playerThumbnails = remember(mediaMetadata.thumbnailUrl) { listOfNotNull(mediaMetadata.thumbnailUrl) }
     val playbackParameters by playerConnection.playbackParameters.collectAsState()
 
+    var showShareVideoDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    if (showShareVideoDialog) {
+        ShareVideoDialog(
+            currentSong = mediaMetadata,
+            onDismiss = { showShareVideoDialog = false },
+        )
+    }
+
     val quickActions =
         buildList {
             castPlayerMenuAction?.let { add(it.toMenuAction()) }
@@ -491,6 +503,15 @@ fun PlayerMenu(
                             playerBottomSheetState.collapseSoft()
                             navController.navigate("settings/music_together")
                         },
+                    ),
+                )
+            }
+            if (!mediaMetadata.isPodcast) {
+                add(
+                    MenuAction(
+                        label = stringResource(R.string.share_video_action),
+                        icon = R.drawable.share,
+                        onClick = { showShareVideoDialog = true },
                     ),
                 )
             }

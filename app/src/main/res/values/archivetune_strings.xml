@@ -1179,4 +1179,27 @@
     <string name="navigation_bar_preview_play_something">Play a song to see the mini player here</string>
     <string name="torn_artwork_title">Cover effects</string>
     <string name="torn_artwork_description">The cover dissolves like smoke when the song changes, and a still cover sometimes tears open and closes again (Android 13+).</string>
+    <string name="share_video_action">Share video</string>
+    <string name="share_video_title">Video for stories</string>
+    <string name="share_video_no_lyrics">This song has no synced lyrics. Open its lyrics first and try again.</string>
+    <string name="share_video_generating">Creating video… %1$d%%</string>
+    <string name="share_video_failed">Could not create the video: %1$s</string>
+    <string name="share_video_generate">Create video</string>
+    <string name="share_video_preview">▶ Preview (muted)</string>
+    <string name="share_video_stop_preview">■ Stop preview</string>
+    <string name="share_video_clip">Clip</string>
+    <string name="share_video_clip_hint">Tap a line for the start, then another for the end (up to 30 s).</string>
+    <string name="share_video_style">Style</string>
+    <string name="share_video_style_full">Full cover</string>
+    <string name="share_video_style_card">Cover card</string>
+    <string name="share_video_style_spotlight">Cover spotlight</string>
+    <string name="share_video_style_lyrics">Lyrics only</string>
+    <string name="share_video_translation">Show translation</string>
+    <string name="share_video_translating">Translating…</string>
+    <string name="share_video_translation_failed">Could not translate</string>
+    <string name="share_video_save">Save to gallery</string>
+    <string name="share_video_saved">Video saved to Movies/Perfect Music</string>
+    <string name="share_video_save_failed">Could not save the video</string>
+    <string name="share_video_other_apps">Other apps</string>
+    <string name="share_video_edit_again">Edit again</string>
 </resources>

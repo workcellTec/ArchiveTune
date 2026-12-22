@@ -8606,6 +8606,46 @@ class MusicService :
             selected = ::onModuleSourceOutcome,
         )
 
+    /**
+     * Audio source used to export a share video: the same resolution and caches as playback,
+     * clipped to [startMs, endMs]. Clipping wraps the whole source because module sources do not
+     * apply the media item's clipping configuration.
+     */
+    internal fun createExportAudioSourceFactory(
+        startMs: Long,
+        endMs: Long,
+    ): androidx.media3.exoplayer.source.MediaSource.Factory {
+        val base = createMediaSourceFactory()
+        return object : androidx.media3.exoplayer.source.MediaSource.Factory by base {
+            override fun setDrmSessionManagerProvider(
+                drmSessionManagerProvider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider,
+            ): androidx.media3.exoplayer.source.MediaSource.Factory {
+                base.setDrmSessionManagerProvider(drmSessionManagerProvider)
+                return this
+            }
+
+            override fun setLoadErrorHandlingPolicy(
+                loadErrorHandlingPolicy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy,
+            ): androidx.media3.exoplayer.source.MediaSource.Factory {
+                base.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                return this
+            }
+
+            override fun createMediaSource(mediaItem: MediaItem): androidx.media3.exoplayer.source.MediaSource {
+                val unclipped =
+                    mediaItem
+                        .buildUpon()
+                        .setClippingConfiguration(MediaItem.ClippingConfiguration.UNSET)
+                        .build()
+                return androidx.media3.exoplayer.source.ClippingMediaSource
+                    .Builder(base.createMediaSource(unclipped))
+                    .setStartPositionMs(startMs)
+                    .setEndPositionMs(endMs)
+                    .build()
+            }
+        }
+    }
+
     private fun onModuleSourceOutcome(mediaId: String, outcome: ModuleSourceOutcome) {
         val consulted =
             if (outcome is ModuleSourceOutcome.Fallback) consultedModules(outcome.startedAtMs) else emptyList()

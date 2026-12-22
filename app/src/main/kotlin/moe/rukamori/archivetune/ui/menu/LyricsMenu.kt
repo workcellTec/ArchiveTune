@@ -106,6 +106,7 @@ import moe.rukamori.archivetune.constants.LyricsSyncOffsetMode
 import moe.rukamori.archivetune.constants.LyricsSyncOffsetModeKey
 import moe.rukamori.archivetune.constants.TranslatorTargetLangKey
 import moe.rukamori.archivetune.db.entities.LyricsEntity
+import moe.rukamori.archivetune.lyrics.LyricsUtils
 import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.ui.component.DefaultDialog
 import moe.rukamori.archivetune.ui.component.LyricsSyncOffsetDialog
@@ -421,10 +422,20 @@ fun LyricsMenu(
     val isTranslationInProgress = isStandardTranslating || isAiTranslating
 
     if (showTranslateDialog) {
-        val initialText = lyricsProvider()?.lyrics.orEmpty()
+        val rawLyrics = remember { lyricsProvider()?.lyrics.orEmpty() }
+        // Synced lyrics (TTML, LRC) are shown as the plain lines the player displays. The raw text is
+        // still what gets translated, so timings and line keys survive and each translation stays on its line.
+        val syncedLyricsPreview =
+            remember(rawLyrics) {
+                val isSynced =
+                    LyricsUtils.isTtml(rawLyrics) ||
+                        LyricsUtils.isLineSyncedLrc(rawLyrics) ||
+                        LyricsUtils.hasWordSyncedLyrics(rawLyrics)
+                if (isSynced) LyricsUtils.displayLyricsText(rawLyrics).takeIf { it.isNotBlank() } else null
+            }
         val (textFieldValue, setTextFieldValue) =
             rememberSaveable(stateSaver = TextFieldValue.Saver) {
-                mutableStateOf(TextFieldValue(text = initialText))
+                mutableStateOf(TextFieldValue(text = syncedLyricsPreview ?: rawLyrics))
             }
 
         val languages by produceState(initialValue = emptyList<TranslatorLang>()) {
@@ -501,8 +512,15 @@ fun LyricsMenu(
                             value = textFieldValue,
                             onValueChange = setTextFieldValue,
                             enabled = !isTranslationInProgress,
+                            readOnly = syncedLyricsPreview != null,
                             singleLine = false,
                             label = { Text(stringResource(R.string.lyrics)) },
+                            supportingText =
+                                if (syncedLyricsPreview != null) {
+                                    { Text(stringResource(R.string.lyrics_translate_synced_hint)) }
+                                } else {
+                                    null
+                                },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -643,7 +661,7 @@ fun LyricsMenu(
                         FilledTonalButton(
                             enabled = !isTranslationInProgress && canUseSelectedSource,
                             onClick = {
-                                val inputText = textFieldValue.text
+                                val inputText = if (syncedLyricsPreview != null) rawLyrics else textFieldValue.text
                                 val languageCode = selectedLanguageCode
                                 val languageName = selectedLanguageName
                                 setTargetLanguage(languageCode)

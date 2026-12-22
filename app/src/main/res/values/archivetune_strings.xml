@@ -1203,4 +1203,6 @@
     <string name="share_video_start_here">Start here</string>
     <string name="share_video_end_here">End here</string>
     <string name="share_video_preview_failed">Could not play the song. Check your connection and tap again.</string>
+    <string name="ai_translation_busy">The AI is overloaded right now. Try translating again in a few minutes.</string>
+    <string name="lyrics_translate_synced_hint">Synced lyrics: to change the text, use Edit.</string>
 </resources>

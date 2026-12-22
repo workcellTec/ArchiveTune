@@ -16,6 +16,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.delay
 import moe.rukamori.archivetune.constants.AiProvider
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
@@ -25,7 +26,16 @@ import java.util.concurrent.TimeUnit
 class AiServiceException(
     message: String,
     cause: Throwable? = null,
-) : Exception(message, cause)
+    val statusCode: Int? = null,
+) : Exception(message, cause) {
+    /** The provider is overloaded or rate limited: worth waiting and trying again or another model. */
+    val isProviderBusy: Boolean
+        get() = statusCode != null && statusCode in BusyStatusCodes
+
+    private companion object {
+        val BusyStatusCodes = setOf(429, 500, 502, 503, 504)
+    }
+}
 
 object AiTextService {
     private const val OpenAiEndpoint = "https://api.openai.com/v1/chat/completions"
@@ -181,6 +191,9 @@ object AiTextService {
 
     private const val TranslationAttempts = 2
 
+    /** Short waits before trying the selected model again while the provider is overloaded. */
+    private val BusyRetryDelaysMs = longArrayOf(2_000L, 5_000L)
+
     private val LineBreakRegex = Regex("""\s*[\r\n]+\s*""")
 
     suspend fun complete(
@@ -193,7 +206,39 @@ object AiTextService {
     ): String {
         if (!config.canCallApi) throw AiServiceException("AI provider is not configured")
         val model = config.model.ifBlank { defaultModelFor(config.provider) }
-        return when (config.provider) {
+        var busyFailure: AiServiceException? = null
+        for (candidate in listOf(model) + fallbackModelsFor(config.provider, model)) {
+            val isSelectedModel = candidate == model
+            val attempts = if (isSelectedModel) BusyRetryDelaysMs.size + 1 else 1
+            for (attempt in 0 until attempts) {
+                if (attempt > 0) delay(BusyRetryDelaysMs[attempt - 1])
+                try {
+                    return completeWithModel(config, candidate, systemPrompt, userPrompt, temperature, maxTokens, jsonOutput)
+                } catch (failure: AiServiceException) {
+                    if (failure.isProviderBusy) {
+                        busyFailure = failure
+                    } else if (isSelectedModel) {
+                        throw failure
+                    } else {
+                        // A fallback model that is unavailable for this key must not hide the original busy error.
+                        break
+                    }
+                }
+            }
+        }
+        throw busyFailure ?: AiServiceException("AI API failed")
+    }
+
+    private suspend fun completeWithModel(
+        config: AiServiceConfig,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        temperature: Double,
+        maxTokens: Int,
+        jsonOutput: Boolean,
+    ): String =
+        when (config.provider) {
             AiProvider.CHATGPT -> {
                 completeOpenAiCompatible(
                     endpoint = OpenAiEndpoint,
@@ -250,7 +295,17 @@ object AiTextService {
                 throw AiServiceException("AI provider is disabled")
             }
         }
-    }
+
+    /** Lighter models of the same provider to try only when the selected one stays overloaded. */
+    private fun fallbackModelsFor(
+        provider: AiProvider,
+        selectedModel: String,
+    ): List<String> =
+        when (provider) {
+            AiProvider.GEMINI -> listOf("gemini-flash-latest", "gemini-flash-lite-latest")
+            AiProvider.OPENROUTER -> listOf("openrouter/auto")
+            else -> emptyList<String>()
+        }.filterNot { it.equals(selectedModel.trim(), ignoreCase = true) }
 
     suspend fun fetchModels(config: AiServiceConfig): List<AiModelOption> {
         if (!config.canCallApi) throw AiServiceException("AI provider is not configured")
@@ -459,6 +514,6 @@ object AiTextService {
         val message =
             runCatching { JSONObject(raw).readErrorMessage() }.getOrNull()
                 ?: raw.ifBlank { "HTTP $status" }
-        return AiServiceException("AI API failed ($status): $message")
+        return AiServiceException("AI API failed ($status): $message", statusCode = status)
     }
 }

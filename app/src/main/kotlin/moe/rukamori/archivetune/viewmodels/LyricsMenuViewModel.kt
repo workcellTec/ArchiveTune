@@ -32,6 +32,7 @@ import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.ai.AiLyricsSongContext
 import moe.rukamori.archivetune.ai.AiLyricsTranslator
 import moe.rukamori.archivetune.ai.AiServiceConfig
+import moe.rukamori.archivetune.ai.AiServiceException
 import moe.rukamori.archivetune.constants.AiApiKeyKey
 import moe.rukamori.archivetune.constants.AiApiValidationStatus
 import moe.rukamori.archivetune.constants.AiApiValidationStatusKey
@@ -431,7 +432,12 @@ class LyricsMenuViewModel
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        val msg = context.getString(R.string.translation_failed) + ": " + (e.localizedMessage ?: e.toString())
+                        val msg =
+                            if (e is AiServiceException && e.isProviderBusy) {
+                                context.getString(R.string.ai_translation_busy)
+                            } else {
+                                context.getString(R.string.translation_failed) + ": " + (e.localizedMessage ?: e.toString())
+                            }
                         _aiTranslationEvents.emit(msg)
                     } finally {
                         isAiTranslating.value = false

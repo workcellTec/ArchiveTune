@@ -1211,4 +1211,6 @@
     <string name="share_video_start_here">Começa aqui</string>
     <string name="share_video_end_here">Termina aqui</string>
     <string name="share_video_preview_failed">Não foi possível tocar a música. Confira a internet e toque de novo.</string>
+    <string name="ai_translation_busy">A IA está sobrecarregada agora. Tente traduzir de novo daqui a alguns minutos.</string>
+    <string name="lyrics_translate_synced_hint">Letra sincronizada: para mudar o texto, use Editar.</string>
 </resources>

@@ -1193,10 +1193,8 @@
     <string name="share_video_generating">Gerando vídeo… %1$d%%</string>
     <string name="share_video_failed">Não foi possível gerar o vídeo: %1$s</string>
     <string name="share_video_generate">Gerar vídeo</string>
-    <string name="share_video_preview">▶ Prévia (sem som)</string>
-    <string name="share_video_stop_preview">■ Parar prévia</string>
     <string name="share_video_clip">Trecho</string>
-    <string name="share_video_clip_hint">Toque numa linha para o início e depois noutra para o fim (até 30 s).</string>
+    <string name="share_video_clip_hint">Toque numa linha para ouvir a partir dela e marque o começo e o fim (até 30 s).</string>
     <string name="share_video_style">Estilo</string>
     <string name="share_video_style_full">Capa cheia</string>
     <string name="share_video_style_card">Cartão com capa</string>
@@ -1205,9 +1203,12 @@
     <string name="share_video_translation">Mostrar tradução</string>
     <string name="share_video_translating">Traduzindo…</string>
     <string name="share_video_translation_failed">Não foi possível traduzir</string>
-    <string name="share_video_save">Salvar na galeria</string>
+    <string name="share_video_save">Salvar</string>
     <string name="share_video_saved">Vídeo salvo em Filmes/Perfect Music</string>
     <string name="share_video_save_failed">Não foi possível salvar o vídeo</string>
-    <string name="share_video_other_apps">Outros apps</string>
+    <string name="share_video_other_apps">Mais</string>
     <string name="share_video_edit_again">Editar de novo</string>
+    <string name="share_video_start_here">Começa aqui</string>
+    <string name="share_video_end_here">Termina aqui</string>
+    <string name="share_video_preview_failed">Não foi possível tocar a música. Confira a internet e toque de novo.</string>
 </resources>

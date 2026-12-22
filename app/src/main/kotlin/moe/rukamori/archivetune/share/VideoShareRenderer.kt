@@ -73,7 +73,8 @@ class VideoShareRenderer(
     private val bottomFade =
         Paint().apply {
             shader =
-                LinearGradient(0f, FULL_FADE_START, 0f, FULL_COVER_HEIGHT, Color.TRANSPARENT, DEEP, Shader.TileMode.CLAMP)
+                // Fades to the solid colour before the cover ends, so its edge never shows as a line.
+                LinearGradient(0f, FULL_FADE_START, 0f, FULL_FADE_END, DEEP and 0x00FFFFFF, DEEP, Shader.TileMode.CLAMP)
         }
     private val darkBackground =
         Paint().apply {
@@ -109,8 +110,8 @@ class VideoShareRenderer(
             VideoShareStyle.FULL_COVER -> {
                 canvas.drawColor(DEEP)
                 drawCover(canvas, RectF(0f, 0f, DESIGN_WIDTH, FULL_COVER_HEIGHT), 0f)
-                canvas.drawRect(0f, FULL_FADE_START, DESIGN_WIDTH, FULL_COVER_HEIGHT, bottomFade)
-                drawTitle(canvas, 11f, 160f, DESIGN_WIDTH - 22f, centered = false)
+                canvas.drawRect(0f, FULL_FADE_START, DESIGN_WIDTH, FULL_COVER_HEIGHT + 2f, bottomFade)
+                drawTitle(canvas, 11f, 153f, DESIGN_WIDTH - 22f, centered = false)
             }
 
             VideoShareStyle.CARD -> {
@@ -332,7 +333,8 @@ class VideoShareRenderer(
         const val DESIGN_HEIGHT = 266.6667f
 
         private const val FULL_COVER_HEIGHT = 168f
-        private const val FULL_FADE_START = 100f
+        private const val FULL_FADE_START = 95f
+        private const val FULL_FADE_END = 160f
         private const val TITLE_SIZE = 9.5f
         private const val ARTIST_SIZE = 7.5f
         private const val TRANSLATION_SIZE = 7.5f

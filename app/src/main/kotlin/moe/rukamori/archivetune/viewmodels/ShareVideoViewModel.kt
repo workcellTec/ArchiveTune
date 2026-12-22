@@ -72,16 +72,11 @@ data class ShareVideoUiState(
             return end.coerceIn(clipStartMs + MIN_CLIP_MS, clipStartMs + MAX_CLIP_MS)
         }
 
+    val translatedLines: List<ShareLine>
+        get() = lines.mapIndexed { index, line -> line.copy(translation = line.translation ?: translations[index]) }
+
     val selectedLines: List<ShareLine>
-        get() =
-            if (lines.isEmpty()) {
-                emptyList()
-            } else {
-                (first..last).map { index ->
-                    val line = lines[index]
-                    line.copy(translation = line.translation ?: translations[index])
-                }
-            }
+        get() = if (lines.isEmpty()) emptyList() else translatedLines.subList(first, last + 1)
 
     companion object {
         const val CLIP_PADDING_MS = 250L
@@ -104,7 +99,6 @@ class ShareVideoViewModel
         private var loadJob: Job? = null
         private var translationJob: Job? = null
         private var exportJob: Job? = null
-        private var anchor: Int? = null
 
         fun open(
             mediaId: String,
@@ -133,29 +127,35 @@ class ShareVideoViewModel
             loadJob?.cancel()
             translationJob?.cancel()
             exportJob?.cancel()
-            anchor = null
             mutableState.update {
                 ShareVideoUiState(style = it.style, showTranslation = it.showTranslation)
             }
         }
 
-        /** First tap picks the start, the next one the end; the clip never passes 30 seconds. */
-        fun selectLine(index: Int) {
-            val lines = mutableState.value.lines
+        /** The clip starts at this line; the end moves along if it no longer fits. */
+        fun setStart(index: Int) {
+            val current = mutableState.value
+            val lines = current.lines
             if (index !in lines.indices) return
-            val start = anchor
-            val first: Int
-            var last: Int
-            if (start == null) {
-                anchor = index
-                first = index
-                last = index
-            } else {
-                anchor = null
-                first = minOf(start, index)
-                last = maxOf(start, index)
-                while (last > first && lines[last].endMs - lines[first].startMs > ShareVideoUiState.MAX_CLIP_MS) last--
-            }
+            var last = maxOf(current.last, index)
+            while (last > index && lines[last].endMs - lines[index].startMs > ShareVideoUiState.MAX_CLIP_MS) last--
+            select(index, last)
+        }
+
+        /** The clip ends after this line; the start moves along if it no longer fits. */
+        fun setEnd(index: Int) {
+            val current = mutableState.value
+            val lines = current.lines
+            if (index !in lines.indices) return
+            var first = minOf(current.first, index)
+            while (first < index && lines[index].endMs - lines[first].startMs > ShareVideoUiState.MAX_CLIP_MS) first++
+            select(first, index)
+        }
+
+        private fun select(
+            first: Int,
+            last: Int,
+        ) {
             mutableState.update { it.copy(first = first, last = last, video = null, exportError = null) }
             translateSelection()
         }
@@ -307,13 +307,16 @@ fun ShareVideoUiState.scene(
     artist: String,
     watermark: String,
     cover: Bitmap,
+    wholeSong: Boolean = false,
 ): VideoShareScene =
     VideoShareScene(
         title = title,
         artist = artist,
         watermark = watermark,
         cover = cover,
-        lines = selectedLines.map { line -> line.copy(translation = line.translation?.takeIf { it.isNotBlank() }) },
+        lines =
+            (if (wholeSong) translatedLines else selectedLines)
+                .map { line -> line.copy(translation = line.translation?.takeIf { it.isNotBlank() }) },
         style = style,
         showTranslation = showTranslation,
     )

@@ -13,13 +13,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -28,13 +28,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,20 +47,21 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -78,6 +82,8 @@ import moe.rukamori.archivetune.viewmodels.scene
 
 private const val WATERMARK = "♪ Perfect Music"
 
+private const val RESTART_MARGIN_MS = 200L
+
 private enum class ShareVideoPanel { NONE, CLIP, STYLE }
 
 @Composable
@@ -92,14 +98,36 @@ fun ShareVideoDialog(
     val mediaMetadata = remember { currentSong }
     val artist = remember(mediaMetadata) { mediaMetadata.artists.joinToString { it.name } }
 
-    DisposableEffect(mediaMetadata.id) {
+    val context = LocalContext.current
+    val preview =
+        remember {
+            val player = playerConnection.player
+            val item =
+                (0 until player.mediaItemCount)
+                    .map { player.getMediaItemAt(it) }
+                    .firstOrNull { it.mediaId == mediaMetadata.id }
+                    ?: mediaMetadata.toMediaItem()
+            item to SharePreviewPlayer(context, item, playerConnection.service.createMediaSourceFactory())
+        }
+    val (audioItem, previewPlayer) = preview
+
+    DisposableEffect(Unit) {
+        val mainPlayer = playerConnection.player
+        val resumeOnClose = mainPlayer.playWhenReady
         val position =
-            playerConnection.player
+            mainPlayer
                 .takeIf { it.currentMediaItem?.mediaId == mediaMetadata.id }
                 ?.currentPosition ?: 0L
+        // The song is stopped while editing so the clip can be heard on its own.
+        mainPlayer.pause()
         viewModel.open(mediaMetadata.id, mediaMetadata.thumbnailUrl, position)
-        onDispose { viewModel.close() }
+        onDispose {
+            viewModel.close()
+            previewPlayer.release()
+            if (resumeOnClose) mainPlayer.play()
+        }
     }
+    FollowPreviewPosition(previewPlayer)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -137,13 +165,18 @@ fun ShareVideoDialog(
                     }
 
                     video != null -> {
-                        VideoPreview(state, mediaMetadata.title, artist)
+                        ExportedVideoPlayer(file = video, durationMs = state.clipEndMs - state.clipStartMs)
                         ShareTargets(video = video, onBack = viewModel::backToEditor)
                     }
 
                     else -> {
-                        VideoPreview(state, mediaMetadata.title, artist)
-                        ShareVideoOptions(state = state, viewModel = viewModel)
+                        ShareVideoEditor(
+                            state = state,
+                            viewModel = viewModel,
+                            preview = previewPlayer,
+                            title = mediaMetadata.title,
+                            artist = artist,
+                        )
                         state.exportError?.let {
                             Text(
                                 stringResource(R.string.share_video_failed, it),
@@ -155,17 +188,12 @@ fun ShareVideoDialog(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !state.translating,
                             onClick = {
-                                val player = playerConnection.player
-                                val item =
-                                    (0 until player.mediaItemCount)
-                                        .map { player.getMediaItemAt(it) }
-                                        .firstOrNull { it.mediaId == mediaMetadata.id }
-                                        ?: mediaMetadata.toMediaItem()
+                                previewPlayer.reset()
                                 viewModel.export(
                                     title = mediaMetadata.title,
                                     artist = artist,
                                     watermark = WATERMARK,
-                                    audioItem = item,
+                                    audioItem = audioItem,
                                     audioSourceFactory = playerConnection.service::createExportAudioSourceFactory,
                                 )
                             },
@@ -180,63 +208,71 @@ fun ShareVideoDialog(
 }
 
 @Composable
-private fun VideoPreview(
+private fun ShareVideoEditor(
     state: ShareVideoUiState,
+    viewModel: ShareVideoViewModel,
+    preview: SharePreviewPlayer,
     title: String,
     artist: String,
 ) {
     val cover = state.cover ?: return
-    val renderer =
-        remember(cover, state.lines, state.first, state.last, state.style, state.showTranslation, state.translations) {
-            VideoShareRenderer(state.scene(title, artist, WATERMARK, cover))
-        }
-    var playing by remember { mutableStateOf(false) }
-    var elapsedMs by remember { mutableLongStateOf(0L) }
-    val duration = (state.clipEndMs - state.clipStartMs).coerceAtLeast(1L)
-
-    LaunchedEffect(playing, state.first, state.last) {
-        if (!playing) return@LaunchedEffect
-        val origin = withFrameMillis { it }
-        while (elapsedMs < duration) {
-            elapsedMs = withFrameMillis { it } - origin
-        }
-        playing = false
-    }
-
-    val still = state.lines.getOrNull(state.first)?.let { it.startMs + (it.endMs - it.startMs) / 2 } ?: 0L
-    Canvas(
-        modifier =
-            Modifier
-                .size(width = 198.dp, height = 352.dp)
-                .clip(RoundedCornerShape(16.dp)),
-    ) {
-        val time = if (playing) state.clipStartMs + elapsedMs else still
-        drawIntoCanvas { canvas ->
-            renderer.draw(canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), time)
-        }
-    }
-    if (state.video == null) {
-        TextButton(
-            onClick = {
-                elapsedMs = 0L
-                playing = !playing
-            },
-        ) {
-            Text(stringResource(if (playing) R.string.share_video_stop_preview else R.string.share_video_preview))
-        }
-    }
-}
-
-@Composable
-private fun ShareVideoOptions(
-    state: ShareVideoUiState,
-    viewModel: ShareVideoViewModel,
-) {
-    var panelIndex by remember { mutableIntStateOf(ShareVideoPanel.NONE.ordinal) }
+    var panelIndex by rememberSaveable { mutableIntStateOf(ShareVideoPanel.NONE.ordinal) }
     val panel = ShareVideoPanel.entries[panelIndex]
+    val choosingClip = panel == ShareVideoPanel.CLIP
 
     fun toggle(target: ShareVideoPanel) {
+        // Leaving the clip chooser stops the song and goes back to the selected part.
+        if (choosingClip) preview.reset()
         panelIndex = (if (panel == target) ShareVideoPanel.NONE else target).ordinal
+    }
+
+    // While choosing the clip the frame follows the whole song, otherwise only the selected lines.
+    val renderer =
+        remember(cover, state.lines, state.first, state.last, state.style, state.showTranslation, state.translations, choosingClip) {
+            VideoShareRenderer(state.scene(title, artist, WATERMARK, cover, wholeSong = choosingClip))
+        }
+    val position = preview.positionMs
+    val still = state.lines.getOrNull(state.first)?.let { it.startMs + (it.endMs - it.startMs) / 2 } ?: 0L
+    val time = if (position == SharePreviewPlayer.NOT_STARTED) still else position
+    val current =
+        if (position == SharePreviewPlayer.NOT_STARTED) {
+            state.first
+        } else {
+            state.lines.indexOfLast { it.startMs <= position }.coerceAtLeast(0)
+        }
+
+    ShareVideoFrame(
+        playing = preview.playing,
+        progress =
+            if (position == SharePreviewPlayer.NOT_STARTED) {
+                0f
+            } else {
+                (position - state.clipStartMs).toFloat() / (state.clipEndMs - state.clipStartMs).coerceAtLeast(1L)
+            },
+        onToggle = {
+            val until = state.clipEndMs.takeUnless { choosingClip }
+            val resumable =
+                position != SharePreviewPlayer.NOT_STARTED &&
+                    (choosingClip || position in state.clipStartMs until state.clipEndMs - RESTART_MARGIN_MS)
+            when {
+                preview.playing -> preview.pause()
+                resumable && !preview.failed -> preview.resume(until)
+                else -> preview.play(if (choosingClip) state.lines[current].startMs else state.clipStartMs, until)
+            }
+        },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawIntoCanvas { canvas ->
+                renderer.draw(canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), time)
+            }
+        }
+    }
+    if (preview.failed) {
+        Text(
+            stringResource(R.string.share_video_preview_failed),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 
     val seconds = ((state.clipEndMs - state.clipStartMs) / 1000L).toInt()
@@ -245,9 +281,10 @@ private fun ShareVideoOptions(
         value = "${formatTime(state.clipStartMs)} – ${formatTime(state.clipEndMs)} · ${seconds}s",
         onClick = { toggle(ShareVideoPanel.CLIP) },
     )
-    if (panel == ShareVideoPanel.CLIP) {
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = (state.first - 1).coerceAtLeast(0))
-        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+    if (choosingClip) {
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
+        LaunchedEffect(current) { listState.animateScrollToItem((current - 1).coerceAtLeast(0)) }
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().height(230.dp)) {
             itemsIndexed(state.lines) { index, line ->
                 val selected = index in state.first..state.last
                 Row(
@@ -257,7 +294,7 @@ private fun ShareVideoOptions(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                            ).clickable { viewModel.selectLine(index) }
+                            ).clickable { preview.play(line.startMs) }
                             .padding(10.dp),
                 ) {
                     Text(
@@ -266,8 +303,20 @@ private fun ShareVideoOptions(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.width(48.dp),
                     )
-                    Text(line.text, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        line.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (index == current) FontWeight.Bold else FontWeight.Normal,
+                    )
                 }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(modifier = Modifier.weight(1f), onClick = { viewModel.setStart(current) }) {
+                Text(stringResource(R.string.share_video_start_here))
+            }
+            FilledTonalButton(modifier = Modifier.weight(1f), onClick = { viewModel.setEnd(current) }) {
+                Text(stringResource(R.string.share_video_end_here))
             }
         }
         Text(
@@ -319,24 +368,55 @@ private fun ShareTargets(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    OptionRow(title = "Instagram", value = "›", onClick = { shareVideoFile(context, video, "com.instagram.android") })
-    OptionRow(title = "WhatsApp", value = "›", onClick = { shareVideoFile(context, video, "com.whatsapp") })
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        OptionRow(
-            title = stringResource(R.string.share_video_save),
-            value = "›",
-            onClick = {
-                scope.launch {
-                    val message =
-                        runCatching { saveVideoToGallery(context, video) }
-                            .fold({ R.string.share_video_saved }, { R.string.share_video_save_failed })
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                }
-            },
-        )
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        ShareTarget("Instagram", Color(0xFFA8346F), { shareVideoFile(context, video, "com.instagram.android") }) {
+            Icon(painterResource(R.drawable.instagram), contentDescription = null)
+        }
+        ShareTarget("WhatsApp", Color(0xFF1F8F4E), { shareVideoFile(context, video, "com.whatsapp") }) {
+            Text("WA", fontWeight = FontWeight.Bold)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ShareTarget(
+                stringResource(R.string.share_video_save),
+                Color(0xFF4B56C8),
+                {
+                    scope.launch {
+                        val message =
+                            runCatching { saveVideoToGallery(context, video) }
+                                .fold({ R.string.share_video_saved }, { R.string.share_video_save_failed })
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            ) {
+                Icon(painterResource(R.drawable.download), contentDescription = null)
+            }
+        }
+        ShareTarget(stringResource(R.string.share_video_other_apps), Color(0xFF3A3F70), { shareVideoFile(context, video) }) {
+            Icon(painterResource(R.drawable.more_horiz), contentDescription = null)
+        }
     }
-    OptionRow(title = stringResource(R.string.share_video_other_apps), value = "›", onClick = { shareVideoFile(context, video) })
-    TextButton(onClick = onBack) { Text(stringResource(R.string.share_video_edit_again)) }
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onBack) {
+        Text(stringResource(R.string.share_video_edit_again))
+    }
+}
+
+@Composable
+private fun ShareTarget(
+    label: String,
+    color: Color,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier.width(76.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(shape = CircleShape, color = color, contentColor = Color.White) {
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { icon() }
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable

@@ -1185,10 +1185,8 @@
     <string name="share_video_generating">Creating video… %1$d%%</string>
     <string name="share_video_failed">Could not create the video: %1$s</string>
     <string name="share_video_generate">Create video</string>
-    <string name="share_video_preview">▶ Preview (muted)</string>
-    <string name="share_video_stop_preview">■ Stop preview</string>
     <string name="share_video_clip">Clip</string>
-    <string name="share_video_clip_hint">Tap a line for the start, then another for the end (up to 30 s).</string>
+    <string name="share_video_clip_hint">The song plays here: listen and mark the start and the end (up to 30 s).</string>
     <string name="share_video_style">Style</string>
     <string name="share_video_style_full">Full cover</string>
     <string name="share_video_style_card">Cover card</string>
@@ -1197,9 +1195,12 @@
     <string name="share_video_translation">Show translation</string>
     <string name="share_video_translating">Translating…</string>
     <string name="share_video_translation_failed">Could not translate</string>
-    <string name="share_video_save">Save to gallery</string>
+    <string name="share_video_save">Save</string>
     <string name="share_video_saved">Video saved to Movies/Perfect Music</string>
     <string name="share_video_save_failed">Could not save the video</string>
-    <string name="share_video_other_apps">Other apps</string>
+    <string name="share_video_other_apps">More</string>
     <string name="share_video_edit_again">Edit again</string>
+    <string name="share_video_start_here">Start here</string>
+    <string name="share_video_end_here">End here</string>
+    <string name="share_video_preview_failed">Could not play the song. Check your connection and tap again.</string>
 </resources>

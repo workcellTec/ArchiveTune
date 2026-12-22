@@ -20,7 +20,9 @@ internal fun extractJsonArray(raw: String): JSONArray {
             .trim()
     val start = trimmed.indexOf('[')
     val end = trimmed.lastIndexOf(']')
-    require(start >= 0 && end > start) { "AI response did not contain a JSON array" }
+    require(start >= 0 && end > start) {
+        "AI response did not contain a JSON array: ${trimmed.take(160).replace(Regex("\\s+"), " ")}"
+    }
     return JSONArray(trimmed.substring(start, end + 1))
 }
 

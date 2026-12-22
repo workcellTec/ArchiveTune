@@ -70,24 +70,40 @@ object AiTextService {
         customPrompt: String,
     ): List<String> {
         if (lines.isEmpty()) return emptyList()
-        val response =
-            complete(
-                config = config,
-                systemPrompt =
-                    lyricsTranslationSystemPrompt(
-                        targetLanguage = targetLanguage,
-                        lineCount = lines.size,
-                        formatName = formatName,
-                    ).appendCustomPrompt(customPrompt),
-                userPrompt = lyricsTranslationPayload(lines, precedingLines, song),
-                temperature = 0.15,
-                maxTokens = 8192,
-            )
-        val array = extractJsonArray(response)
-        require(array.length() == lines.size) { "AI response changed the lyric segment count" }
-        return List(array.length()) { index ->
+        val systemPrompt =
+            lyricsTranslationSystemPrompt(
+                targetLanguage = targetLanguage,
+                lineCount = lines.size,
+                formatName = formatName,
+            ).appendCustomPrompt(customPrompt)
+        val userPrompt = lyricsTranslationPayload(lines, precedingLines, song)
+        var lastFailure: IllegalArgumentException? = null
+        var array: JSONArray? = null
+        repeat(TranslationAttempts) {
+            if (array != null) return@repeat
+            val response =
+                complete(
+                    config = config,
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    temperature = 0.15,
+                    maxTokens = 8192,
+                    jsonOutput = true,
+                )
+            try {
+                val parsed = extractJsonArray(response)
+                require(parsed.length() == lines.size) { "AI response changed the lyric segment count" }
+                array = parsed
+            } catch (failure: IllegalArgumentException) {
+                lastFailure = failure
+            } catch (failure: org.json.JSONException) {
+                lastFailure = IllegalArgumentException("AI response was not valid JSON", failure)
+            }
+        }
+        val translatedArray = array ?: throw AiServiceException(lastFailure?.message ?: "AI response was not usable", lastFailure)
+        return List(translatedArray.length()) { index ->
             val text =
-                when (val item = array.get(index)) {
+                when (val item = translatedArray.get(index)) {
                     is String -> item
                     is JSONObject -> item.opt("text") as? String
                     else -> null
@@ -162,6 +178,8 @@ object AiTextService {
             append(normalizedPrompt)
         }
     }
+
+    private const val TranslationAttempts = 2
 
     private val LineBreakRegex = Regex("""\s*[\r\n]+\s*""")
 
@@ -358,15 +376,28 @@ object AiTextService {
             }
         val raw = response.bodyAsText()
         if (response.status.value !in 200..299) throw apiException(response.status.value, raw)
+        val root = JSONObject(raw)
+        val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
+        if (candidate == null) {
+            val blockReason = root.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+            throw AiServiceException(
+                if (blockReason.isNotBlank()) "AI provider blocked the request ($blockReason)" else "AI API returned an empty response",
+            )
+        }
+        val parts = candidate.optJSONObject("content")?.optJSONArray("parts")
         val content =
-            JSONObject(raw)
-                .optJSONArray("candidates")
-                ?.optJSONObject(0)
-                ?.optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?.optJSONObject(0)
-                ?.optString("text")
-                ?.takeIf { it.isNotBlank() }
+            buildString {
+                for (index in 0 until (parts?.length() ?: 0)) {
+                    val part = parts?.optJSONObject(index) ?: continue
+                    if (part.optBoolean("thought", false)) continue
+                    append(part.optString("text", ""))
+                }
+            }.takeIf { it.isNotBlank() }
+        when (val finishReason = candidate.optString("finishReason")) {
+            "MAX_TOKENS" -> throw AiServiceException("AI response was cut off by the token limit. Increase the token limit in request parameters.")
+            "SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII" ->
+                if (content == null) throw AiServiceException("AI provider blocked the response ($finishReason)")
+        }
         return content ?: throw AiServiceException("AI API returned an empty response")
     }
 

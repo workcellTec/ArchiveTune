@@ -770,6 +770,9 @@ enum class LyricsBackgroundStyle {
         when {
             playerBackgroundStyle == PlayerBackgroundStyle.CUSTOM -> CUSTOM
             this == CUSTOM -> DEFAULT
+            // The lyrics screen is drawn over the blurred cover (like the share video); a plain theme-coloured
+            // background no longer fits it, so an old "follow theme" choice shows the cover too.
+            this == FOLLOW_THEME -> DEFAULT
             else -> this
         }
 }

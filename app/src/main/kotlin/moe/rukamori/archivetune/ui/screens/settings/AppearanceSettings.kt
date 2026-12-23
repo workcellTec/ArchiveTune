@@ -438,7 +438,6 @@ fun AppearanceSettings(navController: NavController) {
         remember {
             listOf(
                 LyricsBackgroundStyle.DEFAULT,
-                LyricsBackgroundStyle.FOLLOW_THEME,
                 LyricsBackgroundStyle.COLORING,
             )
         }

@@ -26,28 +26,33 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import moe.rukamori.archivetune.lyrics.PreparedLyrics
 import moe.rukamori.archivetune.lyrics.PreparedLyricsLine
+import moe.rukamori.archivetune.lyrics.PreparedLyricsWord
 import moe.rukamori.archivetune.ui.theme.rememberArchiveTuneLyricsFontFamily
 
 /**
  * Lyrics laid out like the share video: three big centred lines over the blurred cover, the middle one lit.
  * With the translation on, the translated line is the big one and the original can show small under it.
- * Translated words have no timings of their own, so the whole line lights up on time.
+ * The original lights up letter by letter with the singer (word timings); a translated line has no timings
+ * of its own, so it fills evenly across the line's time.
  */
 @Composable
 fun VideoStyleLyrics(
@@ -61,14 +66,12 @@ fun VideoStyleLyrics(
 ) {
     val lines = remember(lyrics) { lyrics.lines.filter { it.startMs >= 0L } }
     val latestPosition by rememberUpdatedState(positionProvider)
-    var current by remember(lines) { mutableIntStateOf(-1) }
+    // Read every frame; only the lit line reads it, so only that line redraws.
+    val position = remember(lines) { mutableLongStateOf(0L) }
     LaunchedEffect(lines) {
-        while (isActive) {
-            val position = latestPosition()
-            current = lines.indexOfLast { it.startMs <= position }
-            delay(POLL_MS)
-        }
+        while (isActive) withFrameMillis { position.longValue = latestPosition() }
     }
+    val current by remember(lines) { derivedStateOf { lines.indexOfLast { it.startMs <= position.longValue } } }
     val fontFamily = rememberArchiveTuneLyricsFontFamily()
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -91,7 +94,7 @@ fun VideoStyleLyrics(
                 verticalArrangement = Arrangement.Center,
             ) {
                 lines.getOrNull(index - 1)?.let { line ->
-                    LyricLine(line, emphasized = false, showTranslation, showOriginal, textColor, fontFamily, onLineClick)
+                    LyricLine(line, emphasized = false, showTranslation, showOriginal, textColor, fontFamily, onLineClick, null)
                     Spacer(Modifier.height(22.dp))
                 }
                 val currentLine = lines.getOrNull(index)
@@ -104,11 +107,13 @@ fun VideoStyleLyrics(
                         textAlign = TextAlign.Center,
                     )
                 } else {
-                    LyricLine(currentLine, emphasized = true, showTranslation, showOriginal, textColor, fontFamily, onLineClick)
+                    LyricLine(currentLine, emphasized = true, showTranslation, showOriginal, textColor, fontFamily, onLineClick) {
+                        position.longValue
+                    }
                 }
                 lines.getOrNull(index + 1)?.let { line ->
                     Spacer(Modifier.height(22.dp))
-                    LyricLine(line, emphasized = false, showTranslation, showOriginal, textColor, fontFamily, onLineClick)
+                    LyricLine(line, emphasized = false, showTranslation, showOriginal, textColor, fontFamily, onLineClick, null)
                 }
             }
         }
@@ -122,13 +127,17 @@ private fun LyricLine(
     showTranslation: Boolean,
     showOriginal: Boolean,
     textColor: Color,
-    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    fontFamily: FontFamily,
     onClick: (PreparedLyricsLine) -> Unit,
+    /** Playback position for the lit line, which fills as it is sung; null for the dim lines around it. */
+    positionProvider: (() -> Long)?,
 ) {
     if (line.isInstrumental) return
     val translation = line.translation?.takeIf { showTranslation && it.isNotBlank() }
-    val main = translation ?: line.text
-    val under = line.text.takeIf { translation != null && showOriginal }
+    val original = line.main.text.ifBlank { line.text }
+    val main = translation ?: original
+    val under = original.takeIf { translation != null && showOriginal }
+    val wordSpans = remember(line) { wordSpans(original, line.main.words) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
@@ -139,33 +148,113 @@ private fun LyricLine(
                     indication = null,
                 ) { onClick(line) },
     ) {
-        Text(
-            text = main,
-            style =
-                TextStyle(
-                    fontSize = if (emphasized) 30.sp else 20.sp,
-                    lineHeight = if (emphasized) 36.sp else 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = fontFamily,
-                ),
-            color = textColor.copy(alpha = if (emphasized) 1f else 0.42f),
-            textAlign = TextAlign.Center,
-        )
-        if (under != null) {
-            Text(
-                text = under,
-                style =
-                    TextStyle(
-                        fontSize = if (emphasized) 15.sp else 13.sp,
-                        lineHeight = if (emphasized) 20.sp else 17.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = fontFamily,
-                    ),
-                color = textColor.copy(alpha = if (emphasized) 0.78f else 0.34f),
+        val mainStyle =
+            TextStyle(
+                fontSize = if (emphasized) 30.sp else 20.sp,
+                lineHeight = if (emphasized) 36.sp else 25.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = fontFamily,
                 textAlign = TextAlign.Center,
             )
+        val underStyle =
+            TextStyle(
+                fontSize = if (emphasized) 15.sp else 13.sp,
+                lineHeight = if (emphasized) 20.sp else 17.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = fontFamily,
+                textAlign = TextAlign.Center,
+            )
+        if (positionProvider == null) {
+            Text(text = main, style = mainStyle, color = textColor.copy(alpha = 0.42f))
+            if (under != null) Text(text = under, style = underStyle, color = textColor.copy(alpha = 0.34f))
+        } else {
+            val position = positionProvider()
+            val originalSung = sungChars(original, wordSpans, line.startMs, line.endMs, position)
+            val mainSung = if (translation != null) linearSungChars(translation, line.startMs, line.endMs, position) else originalSung
+            KaraokeText(main, mainSung, mainStyle, textColor, unsungAlpha = 0.45f)
+            if (under != null) KaraokeText(under, originalSung, underStyle, textColor, unsungAlpha = 0.4f)
         }
     }
 }
 
-private const val POLL_MS = 100L
+/** Text whose first [sungChars] characters are lit; the character being sung fades in. */
+@Composable
+private fun KaraokeText(
+    text: String,
+    sungChars: Float,
+    style: TextStyle,
+    color: Color,
+    unsungAlpha: Float,
+) {
+    val lit = sungChars.coerceIn(0f, text.length.toFloat())
+    val whole = lit.toInt()
+    val partial = lit - whole
+    val annotated =
+        buildAnnotatedString {
+            append(text)
+            addStyle(SpanStyle(color = color), 0, whole)
+            if (whole < text.length) {
+                addStyle(SpanStyle(color = color.copy(alpha = unsungAlpha + (1f - unsungAlpha) * partial)), whole, whole + 1)
+                addStyle(SpanStyle(color = color.copy(alpha = unsungAlpha)), whole + 1, text.length)
+            }
+        }
+    Text(text = annotated, style = style)
+}
+
+/** Where each timed word sits in the line text. */
+private class WordSpan(
+    val start: Int,
+    val end: Int,
+    val startMs: Long,
+    val endMs: Long,
+)
+
+private fun wordSpans(
+    text: String,
+    words: List<PreparedLyricsWord>,
+): List<WordSpan> {
+    var cursor = 0
+    return words.mapNotNull { word ->
+        val token = word.text.trim()
+        if (token.isEmpty()) return@mapNotNull null
+        val found = text.indexOf(token, cursor)
+        // Text and word list disagree: give up on word timings so the line fills evenly instead.
+        if (found < 0) return emptyList()
+        cursor = found + token.length
+        WordSpan(found, cursor, word.startMs, word.endMs)
+    }
+}
+
+/** How many characters of the original line are sung at [positionMs], letter by letter inside each word. */
+private fun sungChars(
+    text: String,
+    spans: List<WordSpan>,
+    startMs: Long,
+    endMs: Long,
+    positionMs: Long,
+): Float {
+    if (spans.isEmpty()) return linearSungChars(text, startMs, endMs, positionMs)
+    var sung = 0f
+    for (span in spans) {
+        if (positionMs < span.startMs) return sung
+        if (positionMs < span.endMs) {
+            val fraction = (positionMs - span.startMs).toFloat() / (span.endMs - span.startMs).coerceAtLeast(1L)
+            return span.start + (span.end - span.start) * fraction
+        }
+        sung = span.end.toFloat()
+    }
+    return text.length.toFloat()
+}
+
+private fun linearSungChars(
+    text: String,
+    startMs: Long,
+    endMs: Long,
+    positionMs: Long,
+): Float {
+    if (positionMs <= startMs) return 0f
+    val singingMs = ((endMs - startMs) * LINE_FILL_PORTION).coerceAtLeast(1f)
+    return text.length * ((positionMs - startMs) / singingMs).coerceAtMost(1f)
+}
+
+private const val LINE_FILL_PORTION = 0.85f

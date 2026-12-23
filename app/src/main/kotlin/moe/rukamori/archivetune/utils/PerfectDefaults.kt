@@ -61,7 +61,7 @@ object PerfectDefaults {
         stringPreferencesKey("navigationBarBackgroundStyle") to "THEME",
         stringPreferencesKey("player_buttons_style") to "DEFAULT",
         stringPreferencesKey("sliderStyle") to "Thick",
-        stringPreferencesKey("lyricsBackgroundStyle") to "FOLLOW_THEME",
+        stringPreferencesKey("lyricsBackgroundStyle") to "DEFAULT",
         stringPreferencesKey("canvasSource") to "ALL",
         stringPreferencesKey("mediaNotificationActions") to "DISLIKE,LIKE",
         stringPreferencesKey("darkMode") to "ON",

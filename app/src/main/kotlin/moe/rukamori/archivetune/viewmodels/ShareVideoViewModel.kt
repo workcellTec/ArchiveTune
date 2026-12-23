@@ -388,8 +388,8 @@ fun ShareVideoUiState.scene(
                 val translation = line.translation?.takeIf { it.isNotBlank() }
                 if (showTranslation && translation != null) {
                     // The translation is the line that follows the music; the original goes small underneath.
-                    // Translated words have no timings of their own, so the line fills evenly.
-                    line.copy(text = translation, words = emptyList(), translation = line.text.takeIf { showOriginal })
+                    // Translated words have no timings of their own, so the line follows how far the original is sung.
+                    line.copy(text = translation, words = emptyList(), translation = line.text.takeIf { showOriginal }, pacedBy = line)
                 } else {
                     line.copy(translation = null)
                 }

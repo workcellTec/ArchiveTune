@@ -1184,6 +1184,8 @@ private fun AppleMusicLyricsPane(
         VideoStyleLyrics(
             lyrics = prepared,
             positionProvider = { (sliderPositionProvider() ?: player?.currentPosition ?: 0L) + lyricsSyncOffset },
+            isAdvancing = { sliderPositionProvider() == null && player?.isPlaying == true },
+            playbackSpeed = { player?.playbackParameters?.speed ?: 1f },
             showTranslation = prepared.preferences.showTranslations,
             showOriginal = showOriginal,
             textColor = foregroundColor,

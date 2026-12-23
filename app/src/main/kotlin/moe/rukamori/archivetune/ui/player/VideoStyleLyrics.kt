@@ -53,6 +53,7 @@ import moe.rukamori.archivetune.lyrics.PreparedLyrics
 import moe.rukamori.archivetune.lyrics.PreparedLyricsLine
 import moe.rukamori.archivetune.lyrics.PreparedLyricsWord
 import moe.rukamori.archivetune.ui.theme.rememberArchiveTuneLyricsFontFamily
+import moe.rukamori.archivetune.viewmodels.LyricsPlaybackClock
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -65,12 +66,15 @@ import kotlin.math.sqrt
  * place one after another (a cascade), the far lines are blurred, and the word being sung lifts and glows.
  * With the translation on, the translated line is the big one and the original can show small under it.
  * The original lights up letter by letter with the singer (word timings); a translated line has no timings
- * of its own, so it fills evenly across the line's time. The list can be dragged and comes back by itself.
+ * of its own, so it fills as far as the singer has got through the original, holding still on a held note. The list can be dragged and comes back by itself.
  */
 @Composable
 fun VideoStyleLyrics(
     lyrics: PreparedLyrics,
     positionProvider: () -> Long,
+    /** Whether the song is moving forward on its own (playing and not being scrubbed). */
+    isAdvancing: () -> Boolean,
+    playbackSpeed: () -> Float,
     showTranslation: Boolean,
     showOriginal: Boolean,
     textColor: Color,
@@ -79,16 +83,22 @@ fun VideoStyleLyrics(
 ) {
     val lines = remember(lyrics) { lyrics.lines.filter { it.startMs >= 0L } }
     val latestPosition by rememberUpdatedState(positionProvider)
+    val latestAdvancing by rememberUpdatedState(isAdvancing)
+    val latestSpeed by rememberUpdatedState(playbackSpeed)
     val position = remember(lines) { mutableLongStateOf(0L) }
     // Changes every frame; only placement and layer properties read it, so nothing recomposes for it.
     val frameTime = remember(lines) { mutableLongStateOf(0L) }
     val motion = remember(lines) { LyricsListMotion(lines.size) }
     val current by remember(lines) { derivedStateOf { lines.indexOfLast { it.startMs <= position.longValue } } }
     LaunchedEffect(lines) {
+        // The player reports its position in steps of about a tenth of a second; the clock moves it on smoothly
+        // between reports, so the letters fill every frame instead of in jumps.
+        val clock = LyricsPlaybackClock()
+        clock.reset(latestPosition())
         var last = 0L
         while (isActive) {
             withFrameNanos { now ->
-                position.longValue = latestPosition()
+                position.longValue = clock.update(latestPosition(), now, latestSpeed(), latestAdvancing(), 0L)
                 val dt = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 last = now
                 motion.step(now, dt, lines.indexOfLast { it.startMs <= position.longValue })
@@ -354,7 +364,8 @@ private fun LyricLine(
             val position = positionProvider()
             val originalSung = sungChars(original, wordSpans, line.startMs, line.endMs, position)
             if (translation != null) {
-                KaraokeText(main, linearSungChars(translation, line.startMs, line.endMs, position), mainStyle, textColor, 0.45f, liftWord = false)
+                val translationSung = if (original.isEmpty()) 0f else translation.length * (originalSung / original.length)
+                KaraokeText(main, translationSung, mainStyle, textColor, 0.45f, liftWord = false)
                 if (under != null) KaraokeText(under, originalSung, underStyle, textColor, 0.4f, liftWord = true)
             } else {
                 KaraokeText(main, originalSung, mainStyle, textColor, 0.45f, liftWord = true)

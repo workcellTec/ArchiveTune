@@ -24,10 +24,16 @@ data class ShareLine(
     val text: String,
     val words: List<ShareWord>,
     val translation: String?,
+    /**
+     * For a translated line, which has no timings of its own: the original sung line. The translation then fills
+     * as far as the singer has got through the original, so it holds still while a note is held.
+     */
+    val pacedBy: ShareLine? = null,
 ) {
     /** How many characters of [text] are already sung at [timeMs]. */
     fun sungChars(timeMs: Long): Float {
         if (timeMs <= startMs) return 0f
+        if (pacedBy != null && pacedBy.text.isNotEmpty()) return text.length * (pacedBy.sungChars(timeMs) / pacedBy.text.length)
         if (words.isEmpty()) {
             val singingMs = ((endMs - startMs) * LINE_FILL_PORTION).coerceAtLeast(1f)
             return text.length * ((timeMs - startMs) / singingMs).coerceAtMost(1f)

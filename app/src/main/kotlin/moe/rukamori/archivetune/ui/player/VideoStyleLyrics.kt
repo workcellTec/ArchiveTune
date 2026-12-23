@@ -7,39 +7,45 @@
 
 package moe.rukamori.archivetune.ui.player
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import android.os.Build
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.isActive
@@ -47,12 +53,19 @@ import moe.rukamori.archivetune.lyrics.PreparedLyrics
 import moe.rukamori.archivetune.lyrics.PreparedLyricsLine
 import moe.rukamori.archivetune.lyrics.PreparedLyricsWord
 import moe.rukamori.archivetune.ui.theme.rememberArchiveTuneLyricsFontFamily
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * Lyrics laid out like the share video: three big centred lines over the blurred cover, the middle one lit.
+ * The whole lyrics as a list over the blurred cover. When the line changes, every line springs into its new
+ * place one after another (a cascade), the far lines are blurred, and the word being sung lifts and glows.
  * With the translation on, the translated line is the big one and the original can show small under it.
  * The original lights up letter by letter with the singer (word timings); a translated line has no timings
- * of its own, so it fills evenly across the line's time.
+ * of its own, so it fills evenly across the line's time. The list can be dragged and comes back by itself.
  */
 @Composable
 fun VideoStyleLyrics(
@@ -66,56 +79,221 @@ fun VideoStyleLyrics(
 ) {
     val lines = remember(lyrics) { lyrics.lines.filter { it.startMs >= 0L } }
     val latestPosition by rememberUpdatedState(positionProvider)
-    // Read every frame; only the lit line reads it, so only that line redraws.
     val position = remember(lines) { mutableLongStateOf(0L) }
-    LaunchedEffect(lines) {
-        while (isActive) withFrameMillis { position.longValue = latestPosition() }
-    }
+    // Changes every frame; only placement and layer properties read it, so nothing recomposes for it.
+    val frameTime = remember(lines) { mutableLongStateOf(0L) }
+    val motion = remember(lines) { LyricsListMotion(lines.size) }
     val current by remember(lines) { derivedStateOf { lines.indexOfLast { it.startMs <= position.longValue } } }
+    LaunchedEffect(lines) {
+        var last = 0L
+        while (isActive) {
+            withFrameNanos { now ->
+                position.longValue = latestPosition()
+                val dt = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                last = now
+                motion.step(now, dt, lines.indexOfLast { it.startMs <= position.longValue })
+                frameTime.longValue = now
+            }
+        }
+    }
     val fontFamily = rememberArchiveTuneLyricsFontFamily()
+    val dragState = rememberDraggableState { delta -> motion.drag(delta) }
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        AnimatedContent(
-            targetState = current,
-            transitionSpec = {
-                val forward = targetState >= initialState
-                (
-                    slideInVertically(tween(380)) { height -> if (forward) height / 3 else -height / 3 } + fadeIn(tween(380))
-                ) togetherWith (
-                    slideOutVertically(tween(320)) { height -> if (forward) -height / 3 else height / 3 } + fadeOut(tween(240))
-                )
-            },
-            contentAlignment = Alignment.Center,
-            label = "video-style-lyrics",
-        ) { index ->
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                lines.getOrNull(index - 1)?.let { line ->
-                    LyricLine(line, emphasized = false, showTranslation, showOriginal, textColor, fontFamily, onLineClick, null)
-                    Spacer(Modifier.height(22.dp))
-                }
-                val currentLine = lines.getOrNull(index)
-                if (currentLine == null || currentLine.isInstrumental) {
-                    // Before the first line or in an instrumental break.
-                    Text(
-                        text = "• • •",
-                        style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = fontFamily),
-                        color = textColor,
-                        textAlign = TextAlign.Center,
+    Layout(
+        content = {
+            lines.forEachIndexed { index, line ->
+                Column(
+                    modifier =
+                        Modifier.graphicsLayer {
+                            frameTime.longValue
+                            alpha = motion.alpha[index]
+                            scaleX = motion.scale[index]
+                            scaleY = motion.scale[index]
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            val blurPx = motion.blur[index] * density
+                            renderEffect =
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                    BlurEffect(blurPx, blurPx)
+                                } else {
+                                    null
+                                }
+                        },
+                ) {
+                    LyricLine(
+                        line = line,
+                        showTranslation = showTranslation,
+                        showOriginal = showOriginal,
+                        textColor = textColor,
+                        fontFamily = fontFamily,
+                        onClick = onLineClick,
+                        positionProvider = if (index == current) ({ position.longValue }) else null,
                     )
-                } else {
-                    LyricLine(currentLine, emphasized = true, showTranslation, showOriginal, textColor, fontFamily, onLineClick) {
-                        position.longValue
-                    }
-                }
-                lines.getOrNull(index + 1)?.let { line ->
-                    Spacer(Modifier.height(22.dp))
-                    LyricLine(line, emphasized = false, showTranslation, showOriginal, textColor, fontFamily, onLineClick, null)
                 }
             }
+        },
+        modifier =
+            modifier
+                .clipToBounds()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(brush = EdgeFade, blendMode = BlendMode.DstIn)
+                }.draggable(
+                    state = dragState,
+                    orientation = Orientation.Vertical,
+                    onDragStarted = { motion.dragging = true },
+                    onDragStopped = { motion.endDrag() },
+                ),
+    ) { measurables, constraints ->
+        val childConstraints = Constraints(maxWidth = constraints.maxWidth)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val gap = LineGap.roundToPx()
+        motion.layoutLines(placeables.map { it.height }, gap)
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else placeables.sumOf { it.height + gap }
+        layout(constraints.maxWidth, height) {
+            frameTime.longValue
+            val anchor = height * AnchorFraction
+            placeables.forEachIndexed { index, placeable ->
+                val y = motion.lineY(index, anchor)
+                // Lines far off the screen are not placed, so they cost nothing to draw.
+                if (y + placeable.height > -height && y < height * 2) placeable.place(0, y.roundToInt())
+            }
+        }
+    }
+}
+
+/**
+ * Where each line is and how it looks, stepped once a frame. Each line has its own spring towards the
+ * current line, and a line further from the current one starts a little later, which makes the cascade.
+ */
+private class LyricsListMotion(
+    count: Int,
+) {
+    private val tops = FloatArray(count)
+    private val heights = FloatArray(count)
+    private var measured = false
+
+    /** The list scroll each line is at; a line sits at its own top minus this. */
+    private val offset = FloatArray(count)
+    private val velocity = FloatArray(count)
+    private val target = FloatArray(count)
+    private val pendingTarget = FloatArray(count)
+    private val releaseAt = LongArray(count)
+    val alpha = FloatArray(count) { 1f }
+    val scale = FloatArray(count) { 1f }
+    val blur = FloatArray(count)
+
+    private var active = Int.MIN_VALUE
+    private var scroll = 0f
+    private var userOffset = 0f
+    private var userIdleSince = 0L
+    var dragging = false
+
+    fun layoutLines(
+        lineHeights: List<Int>,
+        gap: Int,
+    ) {
+        var y = 0f
+        lineHeights.forEachIndexed { index, h ->
+            tops[index] = y
+            heights[index] = h.toFloat()
+            y += h + gap
+        }
+        measured = true
+    }
+
+    private fun centerOf(index: Int): Float = if (tops.isEmpty()) 0f else tops[index] + heights[index] / 2f
+
+    fun lineY(
+        index: Int,
+        anchor: Float,
+    ): Float = tops[index] - offset[index] + anchor + userOffset
+
+    fun drag(delta: Float) {
+        if (tops.isEmpty()) return
+        userOffset = (userOffset + delta).coerceIn(scroll - centerOf(tops.lastIndex), scroll - centerOf(0))
+        userIdleSince = 0L
+    }
+
+    fun endDrag() {
+        dragging = false
+        userIdleSince = 0L
+    }
+
+    fun step(
+        now: Long,
+        dt: Float,
+        activeIndex: Int,
+    ) {
+        if (!measured || tops.isEmpty()) return
+        val anchorIndex = activeIndex.coerceIn(0, tops.lastIndex)
+        val newScroll = centerOf(anchorIndex)
+        if (active == Int.MIN_VALUE) {
+            // First frame: put everything in place without animating.
+            offset.fill(newScroll)
+            target.fill(newScroll)
+            for (i in tops.indices) applyLook(i, anchorIndex, activeIndex, snap = true, dt = dt)
+        } else if (activeIndex != active) {
+            for (i in tops.indices) {
+                pendingTarget[i] = newScroll
+                releaseAt[i] = now + minOf(abs(i - anchorIndex), MaxStaggerSteps) * StaggerNanos
+            }
+        } else if (abs(newScroll - scroll) > 0.5f) {
+            // Same line, different sizes (translation switched, text measured again): move without the cascade.
+            for (i in tops.indices) if (releaseAt[i] == 0L) target[i] = newScroll else pendingTarget[i] = newScroll
+        }
+        active = activeIndex
+        scroll = newScroll
+
+        if (!dragging) {
+            if (userIdleSince == 0L) userIdleSince = now
+            if (now - userIdleSince > ReturnAfterNanos) userOffset *= exp(-dt * 6f)
+            if (abs(userOffset) < 0.5f) userOffset = 0f
+        }
+
+        val damping = 2f * SpringDampingRatio * sqrt(SpringStiffness)
+        val subDt = dt / 2f
+        for (i in tops.indices) {
+            if (releaseAt[i] != 0L && now >= releaseAt[i]) {
+                target[i] = pendingTarget[i]
+                releaseAt[i] = 0L
+            }
+            repeat(2) {
+                val accel = -SpringStiffness * (offset[i] - target[i]) - damping * velocity[i]
+                velocity[i] += accel * subDt
+                offset[i] += velocity[i] * subDt
+            }
+            applyLook(i, anchorIndex, activeIndex, snap = false, dt = dt)
+        }
+    }
+
+    private fun applyLook(
+        i: Int,
+        anchorIndex: Int,
+        activeIndex: Int,
+        snap: Boolean,
+        dt: Float,
+    ) {
+        val distance = abs(i - anchorIndex)
+        val browsing = dragging || userOffset != 0f
+        val isCurrent = i == activeIndex
+        val alphaTarget =
+            when {
+                isCurrent || browsing -> 1f
+                distance > FadeAfterLines -> 0f
+                else -> 1f
+            }
+        val scaleTarget = if (isCurrent) 1f else 0.94f
+        val blurTarget = if (isCurrent || browsing) 0f else minOf(distance * 1.3f, 5f)
+        if (snap) {
+            alpha[i] = alphaTarget
+            scale[i] = scaleTarget
+            blur[i] = blurTarget
+        } else {
+            val k = 1f - exp(-dt * 9f)
+            alpha[i] += (alphaTarget - alpha[i]) * k
+            scale[i] += (scaleTarget - scale[i]) * k
+            blur[i] += (blurTarget - blur[i]) * k
         }
     }
 }
@@ -123,56 +301,64 @@ fun VideoStyleLyrics(
 @Composable
 private fun LyricLine(
     line: PreparedLyricsLine,
-    emphasized: Boolean,
     showTranslation: Boolean,
     showOriginal: Boolean,
     textColor: Color,
     fontFamily: FontFamily,
     onClick: (PreparedLyricsLine) -> Unit,
-    /** Playback position for the lit line, which fills as it is sung; null for the dim lines around it. */
+    /** Playback position for the current line, which fills as it is sung; null for the other lines. */
     positionProvider: (() -> Long)?,
 ) {
-    if (line.isInstrumental) return
+    val clickModifier =
+        Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onClick(line) }
+    if (line.isInstrumental) {
+        Text(
+            text = "• • •",
+            style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, fontFamily = fontFamily),
+            color = textColor.copy(alpha = if (positionProvider != null) 1f else DimAlpha),
+            modifier = clickModifier.padding(vertical = 4.dp),
+        )
+        return
+    }
     val translation = line.translation?.takeIf { showTranslation && it.isNotBlank() }
     val original = line.main.text.ifBlank { line.text }
     val main = translation ?: original
     val under = original.takeIf { translation != null && showOriginal }
     val wordSpans = remember(line) { wordSpans(original, line.main.words) }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { onClick(line) },
-    ) {
+    Column(horizontalAlignment = Alignment.Start, modifier = clickModifier) {
         val mainStyle =
             TextStyle(
-                fontSize = if (emphasized) 30.sp else 20.sp,
-                lineHeight = if (emphasized) 36.sp else 25.sp,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = fontFamily,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
             )
         val underStyle =
             TextStyle(
-                fontSize = if (emphasized) 15.sp else 13.sp,
-                lineHeight = if (emphasized) 20.sp else 17.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
                 fontFamily = fontFamily,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
             )
         if (positionProvider == null) {
-            Text(text = main, style = mainStyle, color = textColor.copy(alpha = 0.42f))
-            if (under != null) Text(text = under, style = underStyle, color = textColor.copy(alpha = 0.34f))
+            Text(text = main, style = mainStyle, color = textColor.copy(alpha = DimAlpha))
+            if (under != null) Text(text = under, style = underStyle, color = textColor.copy(alpha = DimAlpha))
         } else {
             val position = positionProvider()
             val originalSung = sungChars(original, wordSpans, line.startMs, line.endMs, position)
-            val mainSung = if (translation != null) linearSungChars(translation, line.startMs, line.endMs, position) else originalSung
-            KaraokeText(main, mainSung, mainStyle, textColor, unsungAlpha = 0.45f)
-            if (under != null) KaraokeText(under, originalSung, underStyle, textColor, unsungAlpha = 0.4f)
+            if (translation != null) {
+                KaraokeText(main, linearSungChars(translation, line.startMs, line.endMs, position), mainStyle, textColor, 0.45f, liftWord = false)
+                if (under != null) KaraokeText(under, originalSung, underStyle, textColor, 0.4f, liftWord = true)
+            } else {
+                KaraokeText(main, originalSung, mainStyle, textColor, 0.45f, liftWord = true)
+            }
         }
     }
 }
@@ -185,6 +371,8 @@ private fun KaraokeText(
     style: TextStyle,
     color: Color,
     unsungAlpha: Float,
+    /** Lift the word being sung a little and make it glow. */
+    liftWord: Boolean,
 ) {
     val lit = sungChars.coerceIn(0f, text.length.toFloat())
     val whole = lit.toInt()
@@ -196,6 +384,21 @@ private fun KaraokeText(
             if (whole < text.length) {
                 addStyle(SpanStyle(color = color.copy(alpha = unsungAlpha + (1f - unsungAlpha) * partial)), whole, whole + 1)
                 addStyle(SpanStyle(color = color.copy(alpha = unsungAlpha)), whole + 1, text.length)
+            }
+            if (liftWord && lit > 0f && lit < text.length) {
+                val wordStart = text.lastIndexOf(' ', (whole - 1).coerceAtLeast(0)).let { if (it < 0 || it >= whole) 0 else it + 1 }
+                val wordEnd = text.indexOf(' ', whole).let { if (it < 0) text.length else it }
+                if (wordEnd > wordStart && text[whole] != ' ') {
+                    val swell = sin(((lit - wordStart) / (wordEnd - wordStart)).coerceIn(0f, 1f) * PI).toFloat()
+                    addStyle(
+                        SpanStyle(
+                            baselineShift = BaselineShift(0.06f * swell),
+                            shadow = Shadow(color = color.copy(alpha = 0.55f * swell), blurRadius = 18f * swell),
+                        ),
+                        wordStart,
+                        wordEnd,
+                    )
+                }
             }
         }
     Text(text = annotated, style = style)
@@ -258,3 +461,19 @@ private fun linearSungChars(
 }
 
 private const val LINE_FILL_PORTION = 0.85f
+private const val DimAlpha = 0.45f
+private const val AnchorFraction = 0.36f
+private const val SpringStiffness = 170f
+private const val SpringDampingRatio = 0.68f
+private const val StaggerNanos = 55_000_000L
+private const val MaxStaggerSteps = 8
+private const val FadeAfterLines = 6
+private const val ReturnAfterNanos = 2_500_000_000L
+private val LineGap = 22.dp
+private val EdgeFade =
+    Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.12f to Color.Black,
+        0.88f to Color.Black,
+        1f to Color.Transparent,
+    )

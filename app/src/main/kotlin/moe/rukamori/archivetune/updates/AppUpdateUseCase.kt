@@ -42,9 +42,20 @@ class AppUpdateUseCase @Inject constructor(
             downloadSizeBytes = release.downloadSizeBytes,
             downloadUrl = Updater.getReleaseDownloadUrl(release),
             isUpdateAvailable = Updater.isUpdateAvailable(version, BuildConfig.VERSION_NAME),
-            isMandatory = Updater.newerStableReleaseCount(releases, BuildConfig.VERSION_NAME) >= 2,
+            isMandatory =
+                Updater.newerStableReleaseCount(releases, BuildConfig.VERSION_NAME) >= 2 ||
+                    releases.any { candidate ->
+                        // A release whose notes carry the marker must be installed before using the app.
+                        candidate.body?.contains(MANDATORY_MARKER, ignoreCase = true) == true &&
+                            Updater.isUpdateAvailable(Updater.getReleaseVersionName(candidate), BuildConfig.VERSION_NAME)
+                    },
             canInstallInApp = BuildConfig.DISTRIBUTION == "gms",
         )
+    }
+
+    private companion object {
+        /** Hidden line in the release notes (an HTML comment, so the Novidades screen does not show it). */
+        const val MANDATORY_MARKER = "<!-- atualizacao-obrigatoria -->"
     }
 
     suspend fun download(release: AppUpdateRelease, onProgress: (AppUpdateInstaller.Progress) -> Unit): File {

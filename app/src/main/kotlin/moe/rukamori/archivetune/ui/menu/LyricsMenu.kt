@@ -103,6 +103,7 @@ import moe.rukamori.archivetune.constants.AiProviderKey
 import moe.rukamori.archivetune.constants.DefaultLyricsSyncOffsetMode
 import moe.rukamori.archivetune.constants.LyricsControlsVisibility
 import moe.rukamori.archivetune.constants.LyricsSyncOffsetMode
+import moe.rukamori.archivetune.constants.LyricsShowOriginalKey
 import moe.rukamori.archivetune.constants.LyricsSyncOffsetModeKey
 import moe.rukamori.archivetune.constants.TranslatorTargetLangKey
 import moe.rukamori.archivetune.db.entities.LyricsEntity
@@ -171,6 +172,7 @@ fun LyricsMenu(
     }
 
     var showTranslateDialog by rememberSaveable { mutableStateOf(false) }
+    val (showOriginalLyrics, setShowOriginalLyrics) = rememberPreference(LyricsShowOriginalKey, true)
     var showLyricsSyncOffsetDialog by rememberSaveable { mutableStateOf(false) }
     val (lyricsSyncOffsetMode) = rememberEnumPreference(LyricsSyncOffsetModeKey, DefaultLyricsSyncOffsetMode)
     val isRefetching by viewModel.isRefetching.collectAsStateWithLifecycle()
@@ -750,7 +752,8 @@ fun LyricsMenu(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 },
-                                text = stringResource(R.string.translate),
+                                // One-tap translation lives on the lyrics screen; this opens the language and source choice.
+                                text = stringResource(R.string.lyrics_translation_options),
                                 onClick = { showTranslateDialog = true },
                                 enabled = isTranslateEnabled,
                             ),
@@ -792,6 +795,27 @@ fun LyricsMenu(
                     },
                     enabled = hasTranslations,
                     modifier = translationSwitchModifier,
+                )
+                NewMenuItem(
+                    headlineContent = { Text(stringResource(R.string.lyrics_show_original)) },
+                    supportingContent = { Text(stringResource(R.string.lyrics_show_original_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = showOriginalLyrics,
+                            onCheckedChange = null,
+                            enabled = showTranslations,
+                        )
+                    },
+                    enabled = showTranslations,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 8.dp)
+                            .toggleable(
+                                value = showOriginalLyrics,
+                                enabled = showTranslations,
+                                role = Role.Switch,
+                                onValueChange = setShowOriginalLyrics,
+                            ),
                 )
                 LyricsControlsVisibilityItem(
                     selected = controlsVisibility,

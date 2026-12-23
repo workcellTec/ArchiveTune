@@ -9,6 +9,7 @@
 
 package moe.rukamori.archivetune.viewmodels
 
+import moe.rukamori.archivetune.playback.RecentPlaysRepository
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
@@ -529,7 +530,14 @@ class LibraryMixViewModel
         refreshLibrary: RefreshLibraryUseCase,
         observeLibraryTopMixes: ObserveLibraryTopMixesUseCase,
         private val refreshLibraryTopMixes: RefreshLibraryTopMixesUseCase,
+        recentPlaysRepository: RecentPlaysRepository,
     ) : LibraryRefreshViewModel(refreshLibrary) {
+        /** "Tocadas recentemente": the last 100 songs that started playing, newest first. */
+        val recentPlays =
+            recentPlaysRepository
+                .observe()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
         private val _isTopMixRefreshing = MutableStateFlow(false)
         private val _topMixInitialError = MutableStateFlow<String?>(null)
         private val _topMixEvents = MutableSharedFlow<String>()

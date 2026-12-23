@@ -181,7 +181,7 @@ private fun ImmersiveDetailedContent(
         DetailedHeader(
             sourceTitle = model.sourceTitle,
             onCollapse = onCollapse,
-            onMenu = { onAction(ImmersivePlayerAction.OpenMenu) },
+            onShare = { onAction(ImmersivePlayerAction.Share) },
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
         )
         DetailedBody(
@@ -200,7 +200,7 @@ private fun ImmersiveDetailedContent(
 private fun DetailedHeader(
     sourceTitle: String,
     onCollapse: () -> Unit,
-    onMenu: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val source = sourceTitle.ifBlank { stringResource(R.string.now_playing) }
@@ -218,8 +218,9 @@ private fun DetailedHeader(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onMenu) {
-            Icon(painterResource(R.drawable.more_horiz), stringResource(R.string.more_label), tint = DetailedContent, modifier = Modifier.size(24.dp))
+        // The "⋯" beside the heart already opens the menu, so the top corner shares the song.
+        IconButton(onClick = onShare) {
+            Icon(painterResource(R.drawable.share), stringResource(R.string.share_video_action), tint = DetailedContent, modifier = Modifier.size(22.dp))
         }
     }
 }

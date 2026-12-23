@@ -133,6 +133,9 @@ fun NavGraphBuilder.navigationBuilder(
     composable("history") {
         HistoryScreen(navController)
     }
+    composable(RecentPlaysRoute) {
+        RecentPlaysScreen(navController)
+    }
     composable("stats") {
         StatsScreen(navController)
     }

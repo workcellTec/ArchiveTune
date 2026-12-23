@@ -9,6 +9,8 @@
 
 package moe.rukamori.archivetune.ui.screens.library
 
+import androidx.compose.ui.text.font.FontWeight
+import moe.rukamori.archivetune.ui.screens.RecentPlaysRoute
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -113,6 +115,7 @@ import moe.rukamori.archivetune.viewmodels.MostPlayedAlbumUiModel
 import moe.rukamori.archivetune.viewmodels.MostPlayedAlbumUiState
 
 private const val LibraryMixRowLimit = 12
+private const val RecentCarouselLimit = 15
 
 @Composable
 fun LibraryMixScreen(
@@ -131,7 +134,8 @@ fun LibraryMixScreen(
     val isPlaying by playerConnection.isPlaying.collectAsState()
 
     val likedSongsCount by database.likedSongsCount().collectAsState(initial = 0)
-    val recentSongs by database.recentSongs(15).collectAsState(initial = emptyList())
+    val recentPlays by viewModel.recentPlays.collectAsStateWithLifecycle()
+    val recentShown = remember(recentPlays) { recentPlays.take(RecentCarouselLimit) }
     val topSize by viewModel.topValue.collectAsStateWithLifecycle(initialValue = "50")
 
     val albums by viewModel.albums.collectAsStateWithLifecycle()
@@ -159,7 +163,7 @@ fun LibraryMixScreen(
             }
         }
     val visibleSpotifyPlaylists = if (showSpotifyPlaylists) spotifyPlaylists else emptyList()
-    val recentMediaItems = remember(recentSongs) { recentSongs.map { it.toMediaItem() } }
+    val recentMediaItems = remember(recentShown) { recentShown.map { it.song.toMediaItem() } }
     val recentlyPlayedTitle = stringResource(R.string.recently_played)
 
     LaunchedEffect(viewModel) {
@@ -258,19 +262,22 @@ fun LibraryMixScreen(
                     }
                 }
 
-                if (recentSongs.isNotEmpty()) {
+                if (recentShown.isNotEmpty()) {
                     item(key = "recently_played", contentType = "media_row") {
                         LibraryMixSection(title = recentlyPlayedTitle) {
+                            // The same song can show more than once (played again later), so the key includes when.
+                            val activeIndex = recentShown.indexOfFirst { it.song.id == mediaMetadata?.id }
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = LibraryContentHorizontalPadding),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 itemsIndexed(
-                                    items = recentSongs,
-                                    key = { _, song -> song.id },
+                                    items = recentShown,
+                                    key = { _, item -> "${item.play.songId}_${item.play.playedAt}" },
                                     contentType = { _, _ -> "recent_song" },
-                                ) { index, song ->
-                                    val isActive = song.id == mediaMetadata?.id
+                                ) { index, item ->
+                                    val song = item.song
+                                    val isActive = index == activeIndex
                                     RecentSongCard(
                                         title = song.song.title,
                                         subtitle = song.artists.joinToString(", ") { it.name },
@@ -290,6 +297,20 @@ fun LibraryMixScreen(
                                                 )
                                             }
                                         },
+                                    )
+                                }
+                                item(key = "recent_see_all", contentType = "recent_see_all") {
+                                    RecentSeeAllCard(
+                                        artworkUrls =
+                                            recentPlays
+                                                .drop(RecentCarouselLimit)
+                                                .ifEmpty { recentPlays }
+                                                .mapNotNull { it.song.song.thumbnailUrl }
+                                                .distinct()
+                                                .take(4),
+                                        hiddenCount = (recentPlays.size - RecentCarouselLimit).coerceAtLeast(0),
+                                        totalCount = recentPlays.size,
+                                        onClick = { navController.navigate(RecentPlaysRoute) },
                                     )
                                 }
                             }
@@ -756,6 +777,102 @@ private fun MostPlayedAlbumSpotlight(
                 }
             }
         }
+    }
+}
+
+/** Last card of "Tocadas recentemente": the next covers of the history, how many more, and "Ver todas". */
+@Composable
+private fun RecentSeeAllCard(
+    artworkUrls: List<String>,
+    hiddenCount: Int,
+    totalCount: Int,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val scale by rememberLibraryPressScale(interactionSource)
+    val shape = MaterialShapes.Square.toShape()
+    Column(
+        modifier =
+            Modifier
+                .width(128.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }.clip(MaterialTheme.shapes.large)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    onClick = onClick,
+                ).padding(bottom = LibraryGridCardTextInset),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                listOf(artworkUrls.take(2), artworkUrls.drop(2).take(2)).forEach { rowUrls ->
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        repeat(2) { column ->
+                            val url = rowUrls.getOrNull(column)
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .padding(1.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            ) {
+                                if (url != null) {
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (hiddenCount > 0) {
+                    Text(
+                        text = "+$hiddenCount",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.recent_plays_see_all),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.recent_plays_history),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = LibraryGridCardTextInset),
+        )
+        Text(
+            text = pluralStringResource(R.plurals.n_song, totalCount, totalCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = LibraryGridCardTextInset),
+        )
     }
 }
 

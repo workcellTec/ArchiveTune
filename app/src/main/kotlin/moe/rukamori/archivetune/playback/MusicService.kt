@@ -200,7 +200,6 @@ import moe.rukamori.archivetune.constants.RepeatModeKey
 import moe.rukamori.archivetune.constants.ScrobbleDelayPercentKey
 import moe.rukamori.archivetune.constants.ScrobbleDelaySecondsKey
 import moe.rukamori.archivetune.constants.ScrobbleMinSongDurationKey
-import moe.rukamori.archivetune.constants.ShowLyricsKey
 import moe.rukamori.archivetune.constants.SkipSilenceKey
 import moe.rukamori.archivetune.constants.SleepTimerFadeOutKey
 import moe.rukamori.archivetune.constants.SleepTimerFinishSongKey
@@ -352,6 +351,9 @@ class MusicService :
 
     @Inject
     lateinit var lyricsHelper: LyricsHelper
+
+    @Inject
+    lateinit var recentPlaysRepository: RecentPlaysRepository
 
     @Inject
     lateinit var syncUtils: SyncUtils
@@ -1541,17 +1543,12 @@ class MusicService :
             }
         }
 
-        combine(
-            currentMediaMetadata.distinctUntilChangedBy { it?.id },
-            dataStore.data.map { it[ShowLyricsKey] ?: false }.distinctUntilChanged(),
-        ) { mediaMetadata, showLyrics ->
-            mediaMetadata to showLyrics
-        }.collectLatest(ioScope) { (mediaMetadata, showLyrics) ->
-            if (showLyrics && mediaMetadata != null && !mediaMetadata.isPodcast && database
-                    .lyrics(mediaMetadata.id)
-                    .first()
-                    .needsRemoteFetch()
-            ) {
+        // Lyrics are fetched as soon as a song starts (free providers, no AI), so sharing a clip or opening
+        // the lyrics screen never waits for them. collectLatest drops the fetch when the song changes.
+        currentMediaMetadata.distinctUntilChangedBy { it?.id }.collectLatest(ioScope) { mediaMetadata ->
+            if (mediaMetadata == null || mediaMetadata.isPodcast) return@collectLatest
+            try {
+                if (!database.lyrics(mediaMetadata.id).first().needsRemoteFetch()) return@collectLatest
                 val fetched = lyricsHelper.getLyrics(mediaMetadata)
                 if (fetched.isConclusive) {
                     database.query {
@@ -1565,6 +1562,25 @@ class MusicService :
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.tag("MusicService").w(e, "Lyrics prefetch failed")
+            }
+        }
+
+        // "Tocadas recentemente" keeps every song that really starts playing (a couple of seconds),
+        // however it got there. collectLatest stops waiting when the song changes first.
+        currentMediaMetadata.distinctUntilChangedBy { it?.id }.collectLatest(scope) { mediaMetadata ->
+            if (mediaMetadata == null) return@collectLatest
+            while (player.currentMediaItem?.mediaId == mediaMetadata.id) {
+                if (player.currentPosition >= RECENT_PLAY_MIN_MS) {
+                    if (!dataStore.get(PauseListenHistoryKey, false)) {
+                        withContext(Dispatchers.IO) { recentPlaysRepository.record(mediaMetadata) }
+                    }
+                    return@collectLatest
+                }
+                delay(1_000L)
             }
         }
 
@@ -9502,6 +9518,9 @@ class MusicService :
     }
 
     companion object {
+        /** How long a song must play to show in "Tocadas recentemente". */
+        private const val RECENT_PLAY_MIN_MS = 2_000L
+
         private const val UPCOMING_ARTWORK_COUNT = 5
         private const val PREFETCHED_ARTWORK_MEMORY = 24
         private const val WIDGET_SLEEP_TIMER_MINUTES = 30

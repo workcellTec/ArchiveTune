@@ -9,6 +9,9 @@
 
 package moe.rukamori.archivetune.ui.player
 
+import android.os.Build
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.widget.Toast
 import android.content.res.Configuration
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -36,6 +39,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -61,6 +65,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -166,6 +171,15 @@ import moe.rukamori.archivetune.utils.rememberEnumPreference
 import moe.rukamori.archivetune.utils.rememberPreference
 import moe.rukamori.archivetune.viewmodels.LyricsRenderScreenState
 import moe.rukamori.archivetune.viewmodels.LyricsRenderViewModel
+import moe.rukamori.archivetune.viewmodels.AutoTranslationState
+import moe.rukamori.archivetune.viewmodels.LyricsExtrasViewModel
+import moe.rukamori.archivetune.constants.AutoTranslateLyricsKey
+import moe.rukamori.archivetune.constants.LyricsShowOriginalKey
+import moe.rukamori.archivetune.constants.TranslateLyricsKey
+import moe.rukamori.archivetune.lyrics.LyricsSyncType
+import moe.rukamori.archivetune.lyrics.translation.lyricsHaveTranslation
+import moe.rukamori.archivetune.ui.component.ShareVideoDialog
+import moe.rukamori.archivetune.ui.component.SongContextDialog
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.cos
@@ -208,6 +222,7 @@ fun LyricsScreen(
     modifier: Modifier = Modifier,
     backHandlerEnabled: Boolean = true,
     lyricsRenderViewModel: LyricsRenderViewModel = hiltViewModel(),
+    lyricsExtrasViewModel: LyricsExtrasViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val player = playerConnection.player
@@ -218,15 +233,57 @@ fun LyricsScreen(
 
     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
-    val deviceMusicVolumeController = rememberDeviceMusicVolumeController()
-    val onVolumeChange =
-        remember(deviceMusicVolumeController) {
-            { volume: Float ->
-                deviceMusicVolumeController.setVolumeFraction(volume)
-            }
-        }
     val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
     val lyricsRenderState by lyricsRenderViewModel.state.collectAsStateWithLifecycle()
+    val autoTranslationState by lyricsExtrasViewModel.translation.collectAsStateWithLifecycle()
+    val songContextState by lyricsExtrasViewModel.songContext.collectAsStateWithLifecycle()
+    val (autoTranslate, setAutoTranslate) = rememberPreference(AutoTranslateLyricsKey, false)
+    val (showTranslationsPreference, setShowTranslations) = rememberPreference(TranslateLyricsKey, true)
+    val (showOriginalLyrics) = rememberPreference(LyricsShowOriginalKey, true)
+    val translateOn = autoTranslate && showTranslationsPreference
+    var showShareVideoDialog by rememberSaveable { mutableStateOf(false) }
+    // Lyrics of this song (the flow can still hold the previous song's lyrics for a moment).
+    val songLyrics =
+        currentLyrics
+            ?.takeIf { it.id == mediaMetadata.id }
+            ?.lyrics
+            ?.takeIf { it.isNotBlank() && it != LyricsEntity.LYRICS_NOT_FOUND }
+    val hasTranslatedLyrics =
+        remember(songLyrics) { songLyrics != null && lyricsHaveTranslation(songLyrics) } ||
+            (lyricsRenderState as? LyricsRenderScreenState.Success)?.lyrics?.hasTranslations == true
+    LaunchedEffect(translateOn, mediaMetadata.id, songLyrics, hasTranslatedLyrics) {
+        if (!translateOn || songLyrics == null || hasTranslatedLyrics || mediaMetadata.isPodcast) {
+            lyricsExtrasViewModel.clearTranslation()
+        } else {
+            lyricsExtrasViewModel.ensureTranslated(mediaMetadata, songLyrics)
+        }
+    }
+    val translationBusy = (autoTranslationState as? AutoTranslationState.Working)?.mediaId == mediaMetadata.id
+    val onTranslateClick = {
+        if (translateOn) {
+            setAutoTranslate(false)
+            setShowTranslations(false)
+            Toast.makeText(context, R.string.lyrics_translation_off_toast, Toast.LENGTH_SHORT).show()
+        } else {
+            lyricsExtrasViewModel.retryTranslation()
+            setAutoTranslate(true)
+            setShowTranslations(true)
+            Toast.makeText(context, R.string.lyrics_translation_on_toast, Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (showShareVideoDialog) {
+        ShareVideoDialog(currentSong = mediaMetadata, onDismiss = { showShareVideoDialog = false })
+    }
+    SongContextDialog(
+        state = songContextState,
+        onDismiss = lyricsExtrasViewModel::hideSongContext,
+        onRetry = { lyricsExtrasViewModel.showSongContext(mediaMetadata) },
+        onConfigureAi = {
+            lyricsExtrasViewModel.hideSongContext()
+            onBackClick()
+            navController.navigate("settings/ai_integration")
+        },
+    )
     val lyricsSourceLabel =
         currentLyrics
             ?.takeIf { entity -> entity.lyrics != LyricsEntity.LYRICS_NOT_FOUND }
@@ -518,10 +575,35 @@ fun LyricsScreen(
                 mediaMetadata = mediaMetadata,
                 foregroundColor = foregroundColor,
                 onMoreClick = showLyricsMenu,
+                onShareClick = { showShareVideoDialog = true },
+                translateOn = translateOn,
+                translateBusy = translationBusy,
+                translateEnabled = songLyrics != null,
+                onTranslateClick = onTranslateClick,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
+                        .padding(start = 24.dp, end = 16.dp),
+            )
+            LyricsSourceRow(
+                sourceLabel = lyricsSourceLabel,
+                status =
+                    when {
+                        !translateOn -> null
+                        translationBusy -> stringResource(R.string.lyrics_translating)
+                        (autoTranslationState as? AutoTranslationState.AlreadyInLanguage)?.mediaId == mediaMetadata.id ->
+                            stringResource(R.string.lyrics_already_in_language)
+                        (autoTranslationState as? AutoTranslationState.Failed)?.mediaId == mediaMetadata.id ->
+                            stringResource(R.string.lyrics_translation_failed_short)
+                        else -> null
+                    },
+                showSongContext = songLyrics != null && !mediaMetadata.isPodcast,
+                foregroundColor = foregroundColor,
+                onSongContextClick = { lyricsExtrasViewModel.showSongContext(mediaMetadata) },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, top = 6.dp),
             )
 
             if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -538,9 +620,11 @@ fun LyricsScreen(
                         lyricsState = lyricsRenderState,
                         foregroundColor = foregroundColor,
                         sliderPositionProvider = { sliderPosition },
-                        sourceLabel = lyricsSourceLabel,
+                        sourceLabel = null,
                         lyricsSyncOffset = lyricsSyncOffset,
                         backdropHazeState = lyricsBackdropHazeState,
+                        showOriginal = showOriginalLyrics,
+                        onSeek = { position -> player.seekTo(position) },
                         modifier =
                             Modifier
                                 .weight(1f)
@@ -585,7 +669,6 @@ fun LyricsScreen(
                                 sliderPosition = sliderPosition,
                                 isPlaying = isPlaying,
                                 isLoading = isLoading,
-                                volume = deviceMusicVolumeController.volumeFraction,
                                 onPositionChange = { sliderPosition = it },
                                 onPositionChangeFinished = {
                                     sliderPosition?.let {
@@ -594,7 +677,6 @@ fun LyricsScreen(
                                     }
                                     sliderPosition = null
                                 },
-                                onVolumeChange = onVolumeChange,
                                 onPreviousClick = {
                                     hapticClick()
                                     playerConnection.seekToPrevious()
@@ -621,9 +703,11 @@ fun LyricsScreen(
                     lyricsState = lyricsRenderState,
                     foregroundColor = foregroundColor,
                     sliderPositionProvider = { sliderPosition },
-                    sourceLabel = lyricsSourceLabel,
+                    sourceLabel = null,
                     lyricsSyncOffset = lyricsSyncOffset,
                     backdropHazeState = lyricsBackdropHazeState,
+                    showOriginal = showOriginalLyrics,
+                    onSeek = { position -> player.seekTo(position) },
                     modifier =
                         Modifier
                             .weight(1f)
@@ -660,7 +744,6 @@ fun LyricsScreen(
                         sliderPosition = sliderPosition,
                         isPlaying = isPlaying,
                         isLoading = isLoading,
-                        volume = deviceMusicVolumeController.volumeFraction,
                         onPositionChange = { sliderPosition = it },
                         onPositionChangeFinished = {
                             sliderPosition?.let {
@@ -669,7 +752,6 @@ fun LyricsScreen(
                             }
                             sliderPosition = null
                         },
-                        onVolumeChange = onVolumeChange,
                         onPreviousClick = {
                             hapticClick()
                             playerConnection.seekToPrevious()
@@ -785,13 +867,17 @@ private fun AppleMusicBackground(
         }
     }
     val colors = if (gradientColors.isNotEmpty()) gradientColors else AppleMusicFallbackGradient
+    // Like the share video: the blurred cover itself is the background. Blur needs Android 12; older phones
+    // keep the cover mostly covered by its colours so the lyrics stay readable.
+    val coverVisible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val backgroundBrush =
-        remember(colors) {
+        remember(colors, coverVisible) {
+            val tint = if (coverVisible) floatArrayOf(0.30f, 0.22f, 0.55f) else floatArrayOf(0.88f, 0.76f, 0.96f)
             Brush.verticalGradient(
                 listOf(
-                    colors.getOrElse(0) { AppleMusicFallbackGradient[0] }.copy(alpha = 0.88f),
-                    colors.getOrElse(1) { AppleMusicFallbackGradient[1] }.copy(alpha = 0.76f),
-                    colors.getOrElse(2) { AppleMusicFallbackGradient[2] }.copy(alpha = 0.96f),
+                    colors.getOrElse(0) { AppleMusicFallbackGradient[0] }.copy(alpha = tint[0]),
+                    colors.getOrElse(1) { AppleMusicFallbackGradient[1] }.copy(alpha = tint[1]),
+                    colors.getOrElse(2) { AppleMusicFallbackGradient[2] }.copy(alpha = tint[2]),
                 ),
             )
         }
@@ -831,8 +917,8 @@ private fun AppleMusicBackground(
                                 scaleX = scale
                                 scaleY = scale
                                 rotationZ = sin(angle) * ARTWORK_DRIFT_ROTATION_DEGREES
-                                alpha = 0.62f
-                            }.blur(46.dp),
+                                alpha = if (coverVisible) 1f else 0.62f
+                            }.blur(if (coverVisible) 64.dp else 46.dp),
                 )
             }
         }
@@ -846,7 +932,7 @@ private fun AppleMusicBackground(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.18f)),
+                    .background(Color.Black.copy(alpha = if (coverVisible) 0.26f else 0.18f)),
         )
         Box(
             modifier =
@@ -893,6 +979,11 @@ private fun AppleMusicTrackHeader(
     mediaMetadata: MediaMetadata,
     foregroundColor: Color,
     onMoreClick: () -> Unit,
+    onShareClick: () -> Unit,
+    translateOn: Boolean,
+    translateBusy: Boolean,
+    translateEnabled: Boolean,
+    onTranslateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val artistText =
@@ -950,8 +1041,25 @@ private fun AppleMusicTrackHeader(
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(4.dp))
 
+        if (!mediaMetadata.isPodcast) {
+            AppleMusicHeaderIconButton(
+                iconRes = R.drawable.share,
+                contentDescription = stringResource(R.string.share_video_action),
+                foregroundColor = foregroundColor,
+                onClick = onShareClick,
+            )
+        }
+        AppleMusicHeaderIconButton(
+            iconRes = R.drawable.translate,
+            contentDescription = stringResource(if (translateOn) R.string.lyrics_translation_turn_off else R.string.translate),
+            foregroundColor = foregroundColor,
+            onClick = onTranslateClick,
+            active = translateOn,
+            busy = translateBusy,
+            enabled = translateEnabled,
+        )
         AppleMusicHeaderIconButton(
             iconRes = R.drawable.more_horiz,
             contentDescription = stringResource(R.string.more_options),
@@ -961,20 +1069,75 @@ private fun AppleMusicTrackHeader(
     }
 }
 
+/** "Fonte: …" (or what the translation is doing) on the left, "Sobre a música" on the right. */
+@Composable
+private fun LyricsSourceRow(
+    sourceLabel: AnnotatedString?,
+    status: String?,
+    showSongContext: Boolean,
+    foregroundColor: Color,
+    onSongContextClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (sourceLabel == null && status == null && !showSongContext) return
+    Row(modifier = modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = status?.let { AnnotatedString(it) } ?: sourceLabel ?: AnnotatedString(""),
+            style = MaterialTheme.typography.labelMedium,
+            color = foregroundColor.copy(alpha = if (status != null) 0.9f else 0.6f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (showSongContext) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .background(foregroundColor.copy(alpha = 0.14f))
+                        .border(1.dp, foregroundColor.copy(alpha = 0.22f), CircleShape)
+                        .clickable(onClick = onSongContextClick)
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.auto_awesome),
+                    contentDescription = null,
+                    tint = foregroundColor,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = stringResource(R.string.song_context_action),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = foregroundColor,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppleMusicHeaderIconButton(
     iconRes: Int,
     contentDescription: String,
     foregroundColor: Color,
     onClick: () -> Unit,
+    active: Boolean = false,
+    busy: Boolean = false,
+    enabled: Boolean = true,
 ) {
+    // A lit button (solid circle) means the option is on, like the translation.
+    val iconTint = if (active) (if (foregroundColor.luminance() > 0.5f) Color.Black.copy(alpha = 0.78f) else Color.White) else foregroundColor
     Box(
         modifier =
             Modifier
-                .size(48.dp)
+                .size(44.dp)
+                .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
                 .clickable(
+                    enabled = enabled,
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = false, radius = 24.dp),
+                    indication = ripple(bounded = false, radius = 22.dp),
                     role = Role.Button,
                     onClick = onClick,
                 ),
@@ -985,15 +1148,19 @@ private fun AppleMusicHeaderIconButton(
                 Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(foregroundColor.copy(alpha = 0.16f)),
+                    .background(if (active) foregroundColor.copy(alpha = 0.92f) else foregroundColor.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = contentDescription,
-                tint = foregroundColor,
-                modifier = Modifier.size(20.dp),
-            )
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = iconTint, strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -1007,8 +1174,26 @@ private fun AppleMusicLyricsPane(
     sourceLabel: AnnotatedString?,
     lyricsSyncOffset: Int,
     backdropHazeState: HazeState,
+    showOriginal: Boolean,
+    onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val prepared = (lyricsState as? LyricsRenderScreenState.Success)?.lyrics
+    if (prepared != null && prepared.syncType != LyricsSyncType.PLAIN) {
+        val player = LocalPlayerConnection.current?.player
+        VideoStyleLyrics(
+            lyrics = prepared,
+            positionProvider = { (sliderPositionProvider() ?: player?.currentPosition ?: 0L) + lyricsSyncOffset },
+            showTranslation = prepared.preferences.showTranslations,
+            showOriginal = showOriginal,
+            textColor = foregroundColor,
+            onLineClick = { line ->
+                if (prepared.preferences.clickEnabled && line.startMs > 0L) onSeek((line.startMs - lyricsSyncOffset).coerceAtLeast(0L))
+            },
+            modifier = modifier.fillMaxSize().padding(horizontal = 28.dp),
+        )
+        return
+    }
     LyricsContent(
         lyricsMode = lyricsMode,
         lyricsState = lyricsState,
@@ -1037,10 +1222,8 @@ private fun AppleMusicControls(
     sliderPosition: Long?,
     isPlaying: Boolean,
     isLoading: Boolean,
-    volume: Float,
     onPositionChange: (Long) -> Unit,
     onPositionChangeFinished: () -> Unit,
-    onVolumeChange: (Float) -> Unit,
     onPreviousClick: () -> Unit,
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -1112,15 +1295,17 @@ private fun AppleMusicControls(
             AppleMusicTransportButton(
                 iconRes = R.drawable.skip_previous,
                 contentDescription = stringResource(R.string.widget_previous),
-                iconSize = 44.dp,
-                touchSize = 68.dp,
+                iconSize = 26.dp,
+                touchSize = 56.dp,
                 foregroundColor = foregroundColor,
                 onClick = onPreviousClick,
+                glass = true,
             )
             AppleMusicPressableIcon(
-                touchSize = 74.dp,
+                touchSize = 72.dp,
                 foregroundColor = foregroundColor,
                 onClick = onPlayPauseClick,
+                glass = true,
             ) {
                 AnimatedContent(
                     targetState = playPauseState,
@@ -1143,7 +1328,7 @@ private fun AppleMusicControls(
                     when (state) {
                         PlayPauseVisualState.Loading -> {
                             CircularWavyProgressIndicator(
-                                modifier = Modifier.size(42.dp),
+                                modifier = Modifier.size(34.dp),
                                 color = foregroundColor,
                             )
                         }
@@ -1161,7 +1346,7 @@ private fun AppleMusicControls(
                                         stringResource(R.string.play)
                                     },
                                 tint = foregroundColor,
-                                modifier = Modifier.size(54.dp),
+                                modifier = Modifier.size(34.dp),
                             )
                         }
                     }
@@ -1170,43 +1355,11 @@ private fun AppleMusicControls(
             AppleMusicTransportButton(
                 iconRes = R.drawable.skip_next,
                 contentDescription = stringResource(R.string.next),
-                iconSize = 44.dp,
-                touchSize = 68.dp,
+                iconSize = 26.dp,
+                touchSize = 56.dp,
                 foregroundColor = foregroundColor,
                 onClick = onNextClick,
-            )
-        }
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 26.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.volume_off),
-                contentDescription = stringResource(R.string.minimum_volume),
-                tint = foregroundColor.copy(alpha = 0.66f),
-                modifier = Modifier.size(17.dp),
-            )
-            AppleMusicSlider(
-                value = volume.coerceIn(0f, 1f),
-                valueRange = 0f..1f,
-                activeColor = foregroundColor.copy(alpha = 0.88f),
-                inactiveColor = foregroundColor.copy(alpha = 0.24f),
-                onValueChange = onVolumeChange,
-                onValueChangeFinished = {},
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(horizontal = 16.dp),
-            )
-            Icon(
-                painter = painterResource(R.drawable.volume_up),
-                contentDescription = stringResource(R.string.maximum_volume),
-                tint = foregroundColor.copy(alpha = 0.66f),
-                modifier = Modifier.size(19.dp),
+                glass = true,
             )
         }
 
@@ -1281,12 +1434,14 @@ private fun AppleMusicTransportButton(
     foregroundColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    glass: Boolean = false,
 ) {
     AppleMusicPressableIcon(
         touchSize = touchSize,
         foregroundColor = foregroundColor,
         onClick = onClick,
         modifier = modifier,
+        glass = glass,
     ) {
         Icon(
             painter = painterResource(iconRes),
@@ -1303,6 +1458,7 @@ private fun AppleMusicPressableIcon(
     foregroundColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    glass: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -1329,6 +1485,17 @@ private fun AppleMusicPressableIcon(
                 ),
         contentAlignment = Alignment.Center,
     ) {
+        if (glass) {
+            // Glass circle like the Immersive player's buttons.
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .clip(CircleShape)
+                        .background(foregroundColor.copy(alpha = 0.16f))
+                        .border(1.dp, foregroundColor.copy(alpha = 0.22f), CircleShape),
+            )
+        }
         Box(
             modifier =
                 Modifier

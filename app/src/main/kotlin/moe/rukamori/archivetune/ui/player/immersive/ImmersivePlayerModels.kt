@@ -74,10 +74,12 @@ sealed interface ImmersivePlayerAction {
     data object DismissArtistDialog : ImmersivePlayerAction
     data class OpenArtist(val id: String) : ImmersivePlayerAction
     data object OpenMenu : ImmersivePlayerAction
+    data object Share : ImmersivePlayerAction
 }
 
 sealed interface ImmersivePlayerEvent {
     data class OpenAlbum(val id: String) : ImmersivePlayerEvent
     data class OpenArtist(val id: String) : ImmersivePlayerEvent
     data object OpenMenu : ImmersivePlayerEvent
+    data object Share : ImmersivePlayerEvent
 }

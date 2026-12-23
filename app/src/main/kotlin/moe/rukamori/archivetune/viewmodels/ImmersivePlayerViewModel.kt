@@ -184,6 +184,7 @@ class ImmersivePlayerViewModel @Inject constructor(
                 }
             }
             ImmersivePlayerAction.OpenMenu -> eventChannel.trySend(ImmersivePlayerEvent.OpenMenu)
+            ImmersivePlayerAction.Share -> eventChannel.trySend(ImmersivePlayerEvent.Share)
         }
     }
 

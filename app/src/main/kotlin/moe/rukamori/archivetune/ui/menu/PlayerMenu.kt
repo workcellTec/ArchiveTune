@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +114,8 @@ import moe.rukamori.archivetune.ui.component.MenuRowTone
 import moe.rukamori.archivetune.ui.component.MenuSection
 import moe.rukamori.archivetune.ui.component.MenuSheetLayout
 import moe.rukamori.archivetune.ui.component.ShareVideoDialog
+import moe.rukamori.archivetune.ui.component.SongContextDialog
+import moe.rukamori.archivetune.viewmodels.LyricsExtrasViewModel
 import moe.rukamori.archivetune.ui.component.downloadAction
 import moe.rukamori.archivetune.ui.component.menuEntrance
 import moe.rukamori.archivetune.ui.component.rememberControlledSliderState
@@ -379,6 +382,20 @@ fun PlayerMenu(
         )
     }
 
+    val lyricsExtrasViewModel: LyricsExtrasViewModel = hiltViewModel()
+    val songContextState by lyricsExtrasViewModel.songContext.collectAsState()
+    SongContextDialog(
+        state = songContextState,
+        onDismiss = lyricsExtrasViewModel::hideSongContext,
+        onRetry = { lyricsExtrasViewModel.showSongContext(mediaMetadata) },
+        onConfigureAi = {
+            lyricsExtrasViewModel.hideSongContext()
+            onDismiss()
+            playerBottomSheetState.collapseSoft()
+            navController.navigate("settings/ai_integration")
+        },
+    )
+
     val quickActions =
         buildList {
             castPlayerMenuAction?.let { add(it.toMenuAction()) }
@@ -512,6 +529,13 @@ fun PlayerMenu(
                         label = stringResource(R.string.share_video_action),
                         icon = R.drawable.share,
                         onClick = { showShareVideoDialog = true },
+                    ),
+                )
+                add(
+                    MenuAction(
+                        label = stringResource(R.string.song_context_action),
+                        icon = R.drawable.auto_awesome,
+                        onClick = { lyricsExtrasViewModel.showSongContext(mediaMetadata) },
                     ),
                 )
             }

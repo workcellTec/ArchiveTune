@@ -35,8 +35,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.rukamori.archivetune.db.MusicDatabase
+import moe.rukamori.archivetune.db.entities.LyricsEntity
+import moe.rukamori.archivetune.db.entities.needsRemoteFetch
+import moe.rukamori.archivetune.lyrics.LyricsHelper
 import moe.rukamori.archivetune.lyrics.translation.StandardLyricsTranslationRepository
+import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.share.ShareLine
 import moe.rukamori.archivetune.share.VideoShareExporter
 import moe.rukamori.archivetune.share.VideoShareScene
@@ -48,14 +53,31 @@ import java.io.File
 import java.util.Locale
 import javax.inject.Inject
 
+/** Why the clip editor has no lines to show. */
+enum class ShareLyricsProblem {
+    /** The lyrics could not be fetched (no internet or the providers failed): worth trying again. */
+    FETCH_FAILED,
+
+    /** No provider has lyrics for this song. */
+    NOT_FOUND,
+
+    /** There are lyrics, but without timings, so they cannot follow the music in a video. */
+    NOT_SYNCED,
+}
+
 data class ShareVideoUiState(
     val loading: Boolean = true,
+    /** True while the lyrics are being fetched for a song that had none saved yet. */
+    val fetchingLyrics: Boolean = false,
+    val lyricsProblem: ShareLyricsProblem? = null,
     val lines: List<ShareLine> = emptyList(),
     val cover: Bitmap? = null,
     val first: Int = 0,
     val last: Int = 0,
     val style: VideoShareStyle = VideoShareStyle.FULL_COVER,
     val showTranslation: Boolean = true,
+    /** With the translation on, the translated line is the big one and the original line can show under it. */
+    val showOriginal: Boolean = true,
     val translations: Map<Int, String> = emptyMap(),
     val translating: Boolean = false,
     val translationFailed: Boolean = false,
@@ -92,6 +114,7 @@ class ShareVideoViewModel
         @ApplicationContext private val context: Context,
         private val database: MusicDatabase,
         private val translationRepository: StandardLyricsTranslationRepository,
+        private val lyricsHelper: LyricsHelper,
     ) : ViewModel() {
         private val mutableState = MutableStateFlow(ShareVideoUiState())
         val state = mutableState.asStateFlow()
@@ -101,26 +124,67 @@ class ShareVideoViewModel
         private var exportJob: Job? = null
 
         fun open(
-            mediaId: String,
-            thumbnailUrl: String?,
+            song: MediaMetadata,
             positionMs: Long,
         ) {
             close()
             loadJob =
                 viewModelScope.launch {
-                    val lines =
-                        withContext(Dispatchers.Default) {
-                            parseShareLines(database.lyrics(mediaId).first()?.lyrics)
-                        }
-                    val cover = loadCover(thumbnailUrl)
+                    val coverJob = async { loadCover(song.thumbnailUrl) }
+                    val (rawLyrics, problem) = lyricsFor(song)
+                    val lines = withContext(Dispatchers.Default) { parseShareLines(rawLyrics) }
+                    val cover = coverJob.await()
                     val first = lines.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
                     var last = first
                     while (last + 1 <= lines.lastIndex && lines[last + 1].endMs - lines[first].startMs <= DEFAULT_CLIP_MS) last++
                     mutableState.update {
-                        it.copy(loading = false, lines = lines, cover = cover, first = first, last = last)
+                        it.copy(
+                            loading = false,
+                            fetchingLyrics = false,
+                            lyricsProblem = if (lines.isEmpty()) problem ?: ShareLyricsProblem.NOT_SYNCED else null,
+                            lines = lines,
+                            cover = cover,
+                            first = first,
+                            last = last,
+                        )
                     }
                     translateSelection()
                 }
+        }
+
+        /** Saved lyrics, or lyrics fetched now when the song has none yet (the share screen shows "Buscando a letra"). */
+        private suspend fun lyricsFor(song: MediaMetadata): Pair<String?, ShareLyricsProblem?> {
+            val saved = database.lyrics(song.id).first()
+            if (!saved.needsRemoteFetch()) {
+                return if (saved?.lyrics == LyricsEntity.LYRICS_NOT_FOUND) null to ShareLyricsProblem.NOT_FOUND else saved?.lyrics to null
+            }
+            mutableState.update { it.copy(fetchingLyrics = true) }
+            val fetched =
+                try {
+                    withTimeoutOrNull(LYRICS_TIMEOUT_MS) { lyricsHelper.getLyrics(song) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Timber.tag(TAG).w(error, "Lyrics fetch for the video failed")
+                    null
+                }
+            if (fetched == null || !fetched.isConclusive) {
+                // A stale copy is still better than nothing.
+                return saved?.lyrics?.takeIf { it != LyricsEntity.LYRICS_NOT_FOUND } to ShareLyricsProblem.FETCH_FAILED
+            }
+            withContext(Dispatchers.IO) {
+                database.query {
+                    saveFetchedLyrics(
+                        id = song.id,
+                        lyrics = fetched.lyrics,
+                        provider = fetched.providerName,
+                        providerUrl = fetched.providerUrl,
+                        providerAuthor = fetched.author,
+                        providerAuthorUrl = fetched.authorUrl,
+                    )
+                }
+            }
+            return if (fetched.lyrics == LyricsEntity.LYRICS_NOT_FOUND) null to ShareLyricsProblem.NOT_FOUND else fetched.lyrics to null
         }
 
         fun close() {
@@ -128,7 +192,7 @@ class ShareVideoViewModel
             translationJob?.cancel()
             exportJob?.cancel()
             mutableState.update {
-                ShareVideoUiState(style = it.style, showTranslation = it.showTranslation)
+                ShareVideoUiState(style = it.style, showTranslation = it.showTranslation, showOriginal = it.showOriginal)
             }
         }
 
@@ -167,6 +231,10 @@ class ShareVideoViewModel
         fun setShowTranslation(show: Boolean) {
             mutableState.update { it.copy(showTranslation = show) }
             translateSelection()
+        }
+
+        fun setShowOriginal(show: Boolean) {
+            mutableState.update { it.copy(showOriginal = show, video = null) }
         }
 
         private fun translateSelection() {
@@ -299,6 +367,7 @@ class ShareVideoViewModel
             const val TAG = "ShareVideo"
             const val COVER_SIZE = 1080
             const val DEFAULT_CLIP_MS = 18_000L
+            const val LYRICS_TIMEOUT_MS = 20_000L
         }
     }
 
@@ -315,8 +384,16 @@ fun ShareVideoUiState.scene(
         watermark = watermark,
         cover = cover,
         lines =
-            (if (wholeSong) translatedLines else selectedLines)
-                .map { line -> line.copy(translation = line.translation?.takeIf { it.isNotBlank() }) },
+            (if (wholeSong) translatedLines else selectedLines).map { line ->
+                val translation = line.translation?.takeIf { it.isNotBlank() }
+                if (showTranslation && translation != null) {
+                    // The translation is the line that follows the music; the original goes small underneath.
+                    // Translated words have no timings of their own, so the line fills evenly.
+                    line.copy(text = translation, words = emptyList(), translation = line.text.takeIf { showOriginal })
+                } else {
+                    line.copy(translation = null)
+                }
+            },
         style = style,
-        showTranslation = showTranslation,
+        showTranslation = showTranslation && showOriginal,
     )

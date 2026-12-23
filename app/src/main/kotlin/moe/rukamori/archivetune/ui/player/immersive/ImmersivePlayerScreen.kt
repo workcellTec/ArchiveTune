@@ -730,6 +730,14 @@ private fun MetadataRow(
                 modifier = Modifier.heartPop(isLiked).size(28.dp),
             )
         }
+        IconButton(onClick = { onAction(ImmersivePlayerAction.Share) }) {
+            Icon(
+                painter = painterResource(R.drawable.share),
+                contentDescription = stringResource(R.string.share_video_action),
+                tint = ImmersiveContentColor,
+                modifier = Modifier.size(24.dp),
+            )
+        }
         IconButton(onClick = { onAction(ImmersivePlayerAction.OpenMenu) }) {
             Icon(
                 painter = painterResource(R.drawable.more_horiz),

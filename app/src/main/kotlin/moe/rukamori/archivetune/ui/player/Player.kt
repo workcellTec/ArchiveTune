@@ -197,6 +197,7 @@ import moe.rukamori.archivetune.constants.ThumbnailCornerRadiusKey
 import moe.rukamori.archivetune.extensions.metadata
 import moe.rukamori.archivetune.extensions.togglePlayPause
 import moe.rukamori.archivetune.models.MediaMetadata
+import moe.rukamori.archivetune.ui.component.ShareVideoDialog
 import moe.rukamori.archivetune.ui.back.BackOwnershipPolicy
 import moe.rukamori.archivetune.ui.component.BottomSheet
 import moe.rukamori.archivetune.ui.component.BottomSheetState
@@ -890,9 +891,17 @@ fun BottomSheetPlayer(
         )
     }
 
+    var shareVideoSong by remember { mutableStateOf<MediaMetadata?>(null) }
+    shareVideoSong?.let { song ->
+        ShareVideoDialog(currentSong = song, onDismiss = { shareVideoSong = null })
+    }
+
     LaunchedEffect(immersivePlayerViewModel, navController, mediaMetadata, sleepTimerEnabled) {
         immersivePlayerViewModel.events.collect { event ->
             when (event) {
+                ImmersivePlayerEvent.Share -> {
+                    shareVideoSong = mediaMetadata?.takeUnless { it.isPodcast }
+                }
                 is ImmersivePlayerEvent.OpenAlbum -> {
                     state.collapseSoft()
                     navController.navigateToAlbum(event.id)

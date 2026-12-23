@@ -10,7 +10,6 @@ package moe.rukamori.archivetune.viewmodels
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
-import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.common.collect.ImmutableList
@@ -26,26 +25,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import moe.rukamori.archivetune.R
-import moe.rukamori.archivetune.ai.AiLyricsSongContext
-import moe.rukamori.archivetune.ai.AiLyricsTranslator
-import moe.rukamori.archivetune.ai.AiServiceConfig
 import moe.rukamori.archivetune.ai.AiServiceException
-import moe.rukamori.archivetune.constants.AiApiKeyKey
-import moe.rukamori.archivetune.constants.AiApiValidationStatus
-import moe.rukamori.archivetune.constants.AiApiValidationStatusKey
-import moe.rukamori.archivetune.constants.AiCustomEndpointKey
-import moe.rukamori.archivetune.constants.AiCustomModelKey
-import moe.rukamori.archivetune.constants.AiCustomPromptKey
-import moe.rukamori.archivetune.constants.AiProvider
-import moe.rukamori.archivetune.constants.AiProviderKey
-import moe.rukamori.archivetune.constants.AiRequestParametersKey
-import moe.rukamori.archivetune.constants.AiSelectedModelKey
 import moe.rukamori.archivetune.db.MusicDatabase
 import moe.rukamori.archivetune.db.entities.LyricsEntity
-import moe.rukamori.archivetune.extensions.toEnum
 import moe.rukamori.archivetune.lyrics.LyricsHelper
 import moe.rukamori.archivetune.lyrics.LyricsResult
 import moe.rukamori.archivetune.lyrics.LyricsUtils
@@ -53,10 +37,10 @@ import moe.rukamori.archivetune.lyrics.LyricsUtils.displayLyricsText
 import moe.rukamori.archivetune.lyrics.LyricsUtils.isLineSyncedLrc
 import moe.rukamori.archivetune.lyrics.LyricsUtils.isTtml
 import moe.rukamori.archivetune.lyrics.translation.TranslateLyricsResult
+import moe.rukamori.archivetune.lyrics.translation.LyricsTranslationService
 import moe.rukamori.archivetune.lyrics.translation.TranslateLyricsUseCase
 import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.utils.NetworkConnectivityObserver
-import moe.rukamori.archivetune.utils.dataStore
 import moe.rukamori.archivetune.utils.reportException
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -136,6 +120,7 @@ class LyricsMenuViewModel
         val database: MusicDatabase,
         private val networkConnectivity: NetworkConnectivityObserver,
         private val translateLyricsUseCase: TranslateLyricsUseCase,
+        private val lyricsTranslationService: LyricsTranslationService,
     ) : ViewModel() {
         private var job: Job? = null
         private var translationJob: Job? = null
@@ -390,42 +375,17 @@ class LyricsMenuViewModel
                 viewModelScope.launch(Dispatchers.IO) {
                     isAiTranslating.value = true
                     try {
-                        val prefs = context.dataStore.data.first()
-                        val translatedLyrics =
-                            AiLyricsTranslator().translate(
-                                config =
-                                    AiServiceConfig(
-                                        provider = prefs[AiProviderKey].toEnum(AiProvider.NONE),
-                                        apiKey = prefs[AiApiKeyKey].orEmpty(),
-                                        customEndpoint = prefs[AiCustomEndpointKey].orEmpty(),
-                                        requestParameters = prefs[AiRequestParametersKey].orEmpty(),
-                                        model =
-                                            if (prefs[AiProviderKey].toEnum(AiProvider.NONE) == AiProvider.CUSTOM) {
-                                                prefs[AiCustomModelKey].orEmpty()
-                                            } else {
-                                                prefs[AiSelectedModelKey].orEmpty()
-                                            },
-                                    ),
+                        val saved =
+                            lyricsTranslationService.translateWithAi(
+                                mediaId = mediaMetadata.id,
+                                title = mediaMetadata.title,
+                                artist = mediaMetadata.artists.joinToString(", ") { it.name },
                                 lyrics = lyrics,
-                                targetLanguage = targetLanguage.ifBlank { "ENGLISH" },
-                                song =
-                                    AiLyricsSongContext(
-                                        title = mediaMetadata.title,
-                                        artist = mediaMetadata.artists.joinToString(", ") { it.name },
-                                    ),
-                                customPrompt = prefs[AiCustomPromptKey].orEmpty(),
+                                targetLanguage = targetLanguage,
                             )
-                        val usableLyrics = usableTranslatedLyrics(translatedLyrics)
-                        if (usableLyrics == null) {
+                        if (!saved) {
                             _aiTranslationEvents.emit(context.getString(R.string.translation_failed))
                             return@launch
-                        }
-                        database.query {
-                            replaceLyricsKeepingProvider(
-                                id = mediaMetadata.id,
-                                lyrics = usableLyrics,
-                                source = LyricsEntity.Source.AI_TRANSLATION.value,
-                            )
                         }
                         val msg = context.getString(R.string.translation_success)
                         _aiTranslationEvents.emit(msg)
@@ -445,6 +405,7 @@ class LyricsMenuViewModel
                     }
                 }
         }
+
 
         private fun usableTranslatedLyrics(lyrics: String): String? =
             LyricsUtils

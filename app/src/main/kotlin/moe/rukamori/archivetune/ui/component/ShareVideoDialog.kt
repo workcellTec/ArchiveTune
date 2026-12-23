@@ -7,6 +7,8 @@
 
 package moe.rukamori.archivetune.ui.component
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
@@ -76,6 +78,7 @@ import moe.rukamori.archivetune.share.VideoShareRenderer
 import moe.rukamori.archivetune.share.VideoShareStyle
 import moe.rukamori.archivetune.share.saveVideoToGallery
 import moe.rukamori.archivetune.share.shareVideoFile
+import moe.rukamori.archivetune.viewmodels.ShareLyricsProblem
 import moe.rukamori.archivetune.viewmodels.ShareVideoUiState
 import moe.rukamori.archivetune.viewmodels.ShareVideoViewModel
 import moe.rukamori.archivetune.viewmodels.scene
@@ -120,7 +123,7 @@ fun ShareVideoDialog(
                 ?.currentPosition ?: 0L
         // The song is stopped while editing so the clip can be heard on its own.
         mainPlayer.pause()
-        viewModel.open(mediaMetadata.id, mediaMetadata.thumbnailUrl, position)
+        viewModel.open(mediaMetadata, position)
         onDispose {
             viewModel.close()
             previewPlayer.release()
@@ -146,14 +149,25 @@ fun ShareVideoDialog(
                 val progress = state.exportProgress
                 when {
                     state.loading -> {
-                        LinearProgressIndicator(modifier = Modifier.padding(top = 40.dp))
+                        Spacer(Modifier.height(60.dp))
+                        Text(
+                            stringResource(if (state.fetchingLyrics) R.string.share_video_fetching_lyrics else R.string.share_video_preparing),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(0.6f))
                     }
 
                     state.lines.isEmpty() -> {
-                        Text(
-                            stringResource(R.string.share_video_no_lyrics),
-                            modifier = Modifier.padding(top = 40.dp),
-                            style = MaterialTheme.typography.bodyLarge,
+                        ShareLyricsProblemPane(
+                            problem = state.lyricsProblem,
+                            onRetry = {
+                                val position =
+                                    playerConnection.player
+                                        .takeIf { it.currentMediaItem?.mediaId == mediaMetadata.id }
+                                        ?.currentPosition ?: 0L
+                                viewModel.open(mediaMetadata, position)
+                            },
+                            onShareLink = { shareSongLink(context, mediaMetadata) },
                         )
                     }
 
@@ -359,6 +373,62 @@ private fun ShareVideoEditor(
         }
         Switch(checked = state.showTranslation, onCheckedChange = viewModel::setShowTranslation)
     }
+    if (state.showTranslation) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { viewModel.setShowOriginal(!state.showOriginal) }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.share_video_original_below))
+                Text(
+                    stringResource(R.string.share_video_original_below_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = state.showOriginal, onCheckedChange = viewModel::setShowOriginal)
+        }
+    }
+}
+
+@Composable
+private fun ShareLyricsProblemPane(
+    problem: ShareLyricsProblem?,
+    onRetry: () -> Unit,
+    onShareLink: () -> Unit,
+) {
+    Spacer(Modifier.height(40.dp))
+    Text(
+        stringResource(
+            when (problem) {
+                ShareLyricsProblem.FETCH_FAILED -> R.string.share_video_lyrics_fetch_failed
+                ShareLyricsProblem.NOT_FOUND -> R.string.share_video_lyrics_not_found
+                ShareLyricsProblem.NOT_SYNCED, null -> R.string.share_video_no_lyrics
+            },
+        ),
+        style = MaterialTheme.typography.bodyLarge,
+        textAlign = TextAlign.Center,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (problem == ShareLyricsProblem.FETCH_FAILED) {
+            Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        }
+        OutlinedButton(onClick = onShareLink) { Text(stringResource(R.string.share_video_share_link)) }
+    }
+}
+
+private fun shareSongLink(
+    context: Context,
+    song: MediaMetadata,
+) {
+    val artist = song.artists.joinToString { it.name }
+    val text = listOf("${song.title} - $artist".trim(' ', '-'), "https://music.youtube.com/watch?v=${song.id}").joinToString("\n")
+    val intent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+    context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 @Composable

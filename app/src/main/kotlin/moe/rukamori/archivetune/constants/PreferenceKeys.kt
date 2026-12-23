@@ -862,6 +862,11 @@ val LyricsRomanizeChineseKey = booleanKey("lyricsRomanizeChinese")
 val LyricsRomanizeHindiKey = booleanKey("lyricsRomanizeHindi")
 val LyricsRomanizeOtherLanguagesKey = booleanKey("lyricsRomanizeOtherLanguages")
 val TranslateLyricsKey = booleanKey("translateLyrics")
+/** Translate button on the lyrics screen: every song opened there is translated in the background. */
+val AutoTranslateLyricsKey = booleanKey("autoTranslateLyrics")
+
+/** With the translation on, the original line shows small under the translated one. */
+val LyricsShowOriginalKey = booleanKey("lyricsShowOriginalUnderTranslation")
 val UseLyricsV2Key = booleanKey("useLyricsV2")
 val LyricsModeKey = stringKey("lyricsMode")
 
